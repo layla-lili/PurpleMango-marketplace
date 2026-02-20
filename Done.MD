@@ -290,3 +290,102 @@ To address all issues (including breaking changes), run:
 
 Run `npm audit` for details.
 ```
+
+### Install @solana/wallet-adapter which is the equivalent library for Solana wallet connections (Phantom, Solflare, etc.).
+```shell
+cd frontend
+npm install @solana/wallet-adapter-react @solana/wallet-adapter-react-ui @solana/wallet-adapter-wallets @solana/web3.js @solana/wallet-adapter-base
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: qrcode.react@1.0.1
+npm warn Found: react@19.2.3
+npm warn node_modules/react
+npm warn   peer react@"*" from @keystonehq/sdk@0.19.2
+npm warn   node_modules/@keystonehq/sdk
+npm warn     @keystonehq/sdk@"^0.19.2" from @keystonehq/sol-keyring@0.20.0
+npm warn     node_modules/@keystonehq/sol-keyring
+npm warn   12 more (@react-native/virtualized-lists, ...)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer react@"^15.5.3 || ^16.0.0 || ^17.0.0" from qrcode.react@1.0.1
+npm warn node_modules/@keystonehq/sdk/node_modules/qrcode.react
+npm warn   qrcode.react@"^1.0.1" from @keystonehq/sdk@0.19.2
+npm warn   node_modules/@keystonehq/sdk
+npm warn
+npm warn Conflicting peer dependency: react@17.0.2
+npm warn node_modules/react
+npm warn   peer react@"^15.5.3 || ^16.0.0 || ^17.0.0" from qrcode.react@1.0.1
+npm warn   node_modules/@keystonehq/sdk/node_modules/qrcode.react
+npm warn     qrcode.react@"^1.0.1" from @keystonehq/sdk@0.19.2
+npm warn     node_modules/@keystonehq/sdk
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: react-qr-reader@2.2.1
+npm warn Found: react@19.2.3
+npm warn node_modules/react
+npm warn   peer react@"*" from @keystonehq/sdk@0.19.2
+npm warn   node_modules/@keystonehq/sdk
+npm warn     @keystonehq/sdk@"^0.19.2" from @keystonehq/sol-keyring@0.20.0
+npm warn     node_modules/@keystonehq/sol-keyring
+npm warn   12 more (@react-native/virtualized-lists, ...)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer react@"~16" from react-qr-reader@2.2.1
+npm warn node_modules/@keystonehq/sdk/node_modules/react-qr-reader
+npm warn   react-qr-reader@"^2.2.1" from @keystonehq/sdk@0.19.2
+npm warn   node_modules/@keystonehq/sdk
+npm warn
+npm warn Conflicting peer dependency: react@16.14.0
+npm warn node_modules/react
+npm warn   peer react@"~16" from react-qr-reader@2.2.1
+npm warn   node_modules/@keystonehq/sdk/node_modules/react-qr-reader
+npm warn     react-qr-reader@"^2.2.1" from @keystonehq/sdk@0.19.2
+npm warn     node_modules/@keystonehq/sdk
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: react-qr-reader@2.2.1
+npm warn Found: react-dom@19.2.3
+npm warn node_modules/react-dom
+npm warn   peer react-dom@"*" from @keystonehq/sdk@0.19.2
+npm warn   node_modules/@keystonehq/sdk
+npm warn     @keystonehq/sdk@"^0.19.2" from @keystonehq/sol-keyring@0.20.0
+npm warn     node_modules/@keystonehq/sol-keyring
+npm warn   4 more (next, react-modal, the root project, @solana/wallet-adapter-react-ui)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer react-dom@"~16" from react-qr-reader@2.2.1
+npm warn node_modules/@keystonehq/sdk/node_modules/react-qr-reader
+npm warn   react-qr-reader@"^2.2.1" from @keystonehq/sdk@0.19.2
+npm warn   node_modules/@keystonehq/sdk
+npm warn
+npm warn Conflicting peer dependency: react-dom@16.14.0
+npm warn node_modules/react-dom
+npm warn   peer react-dom@"~16" from react-qr-reader@2.2.1
+npm warn   node_modules/@keystonehq/sdk/node_modules/react-qr-reader
+npm warn     react-qr-reader@"^2.2.1" from @keystonehq/sdk@0.19.2
+npm warn     node_modules/@keystonehq/sdk
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: use-sync-external-store@1.2.0
+npm warn Found: react@19.2.3
+npm warn node_modules/react
+npm warn   peer react@"*" from @keystonehq/sdk@0.19.2
+npm warn   node_modules/@keystonehq/sdk
+npm warn     @keystonehq/sdk@"^0.19.2" from @keystonehq/sol-keyring@0.20.0
+npm warn     node_modules/@keystonehq/sol-keyring
+npm warn   12 more (@react-native/virtualized-lists, ...)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer react@"^16.8.0 || ^17.0.0 || ^18.0.0" from use-sync-external-store@1.2.0
+npm warn node_modules/valtio/node_modules/use-sync-external-store
+npm warn   use-sync-external-store@"1.2.0" from valtio@1.13.2
+npm warn   node_modules/valtio
+npm warn
+npm warn Conflicting peer dependency: react@18.3.1
+npm warn node_modules/react
+npm warn   peer react@"^16.8.0 || ^17.0.0 || ^18.0.0" from use-sync-external-store@1.2.0
+npm warn   node_modules/valtio/node_modules/use-sync-external-store
+npm warn     use-sync-external-store@"1.2.0" from valtio@1.13.2
+npm warn     node_modules/valtio
+
+up to date, audited 1418 packages in 58s
+
+248 packages are looking for funding
+  run `npm fund` for details
+```
