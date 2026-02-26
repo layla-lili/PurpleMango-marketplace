@@ -1,0 +1,256 @@
+import { Request, Response } from "express";
+import { NFTService } from "../services/nft.service";
+import {
+  ApiResponse,
+  CreateNftRequest,
+  SubmitNftRequest,
+  CreateListingRequest,
+  BuyNftRequest,
+} from "../types";
+
+const nftService = new NFTService();
+
+export const getNFTs = async (req: Request, res: Response) => {
+  try {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = parseInt(req.query.limit as string) || 12;
+
+    const result = await nftService.getAllNFTs(page, limit);
+
+    const response: ApiResponse<any> = {
+      success: true,
+      data: {
+        nfts: result.nfts,
+        total: result.total,
+        page,
+        limit,
+        pages: result.pages,
+      },
+    };
+
+    res.json(response);
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      error: error.message || "Failed to fetch NFTs",
+    });
+  }
+};
+
+export const getNFTByMint = async (req: Request, res: Response) => {
+  try {
+    const { mintAddress } = req.params;
+    const nft = await nftService.getNFTByMint(mintAddress);
+
+    if (!nft) {
+      return res.status(404).json({
+        success: false,
+        error: "NFT not found",
+      });
+    }
+
+    res.json({
+      success: true,
+      data: nft,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      error: error.message,
+    });
+  }
+};
+
+export const mintNFT = async (req: Request, res: Response) => {
+  try {
+    const data: CreateNftRequest = req.body;
+
+    // Validation
+    if (!data.name || !data.owner) {
+      return res.status(400).json({
+        success: false,
+        error: "Name and owner are required",
+      });
+    }
+
+    // Try on-chain minting first, fallback to temporary
+    const result = await nftService.createOnChainNFT(data);
+
+    res.status(201).json({
+      success: result.success,
+      message: result.message,
+      data: {
+        mintAddress: result.mintAddress,
+        isTemporary: result.isTemporary,
+        transactionHash: result.transactionHash,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      error: error.message || "Failed to mint NFT",
+    });
+  }
+};
+
+export const submitNFT = async (req: Request, res: Response) => {
+  try {
+    const { mintAddress }: SubmitNftRequest = req.body;
+
+    if (!mintAddress) {
+      return res.status(400).json({
+        success: false,
+        error: "Mint address is required",
+      });
+    }
+
+    const nft = await nftService.submitExistingNFT(mintAddress);
+
+    res.status(201).json({
+      success: true,
+      message: "NFT submitted successfully",
+      data: nft,
+    });
+  } catch (error: any) {
+    res.status(400).json({
+      success: false,
+      error: error.message || "Failed to submit NFT",
+    });
+  }
+};
+
+export const createListing = async (req: Request, res: Response) => {
+  try {
+    const { mintAddress, seller, price }: CreateListingRequest = req.body;
+
+    if (!mintAddress || !seller || price === undefined) {
+      return res.status(400).json({
+        success: false,
+        error: "Missing required fields: mintAddress, seller, price",
+      });
+    }
+
+    const listing = await nftService.createListing(mintAddress, seller, price);
+
+    res.status(201).json({
+      success: true,
+      message: "Listing created",
+      data: listing,
+    });
+  } catch (error: any) {
+    res.status(400).json({
+      success: false,
+      error: error.message || "Failed to create listing",
+    });
+  }
+};
+
+export const getListings = async (req: Request, res: Response) => {
+  try {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = parseInt(req.query.limit as string) || 12;
+
+    const result = await nftService.getListings(page, limit);
+
+    res.json({
+      success: true,
+      data: {
+        listings: result.listings,
+        total: result.total,
+        page,
+        limit,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      error: error.message,
+    });
+  }
+};
+
+export const cancelListing = async (req: Request, res: Response) => {
+  try {
+    const { listingId } = req.params;
+
+    await nftService.cancelListing(listingId);
+
+    res.json({
+      success: true,
+      message: "Listing cancelled",
+    });
+  } catch (error: any) {
+    res.status(400).json({
+      success: false,
+      error: error.message,
+    });
+  }
+};
+
+export const completePurchase = async (req: Request, res: Response) => {
+  try {
+    const { listingId } = req.params;
+    const { buyer, signature }: BuyNftRequest = req.body;
+
+    if (!buyer || !signature) {
+      return res.status(400).json({
+        success: false,
+        error: "Missing buyer or signature",
+      });
+    }
+
+    await nftService.completePurchase(listingId, buyer, signature);
+
+    res.json({
+      success: true,
+      message: "Purchase completed",
+    });
+  } catch (error: any) {
+    res.status(400).json({
+      success: false,
+      error: error.message,
+    });
+  }
+};
+
+export const getHealth = (req: Request, res: Response) => {
+  res.json({
+    status: "ok",
+    timestamp: new Date().toISOString(),
+  });
+};
+
+export const getPortfolio = async (req: Request, res: Response) => {
+  try {
+    const { owner } = req.params;
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = parseInt(req.query.limit as string) || 12;
+
+    if (!owner) {
+      return res.status(400).json({
+        success: false,
+        error: "Owner address is required",
+      });
+    }
+
+    const result = await nftService.getUserNFTs(owner, page, limit);
+
+    const response: ApiResponse<any> = {
+      success: true,
+      data: {
+        nfts: result.nfts,
+        total: result.total,
+        page,
+        limit,
+        pages: result.pages,
+      },
+    };
+
+    res.json(response);
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      error: error.message || "Failed to fetch portfolio",
+    });
+  }
+};

@@ -19,7 +19,7 @@ pub mod solana_nft_marketplace {
 
     pub fn buy_nft(ctx: Context<BuyNFT>) -> Result<()> {
         let listing = &mut ctx.accounts.listing;
-        
+
         // Transfer SOL from buyer to seller
         let ix = anchor_lang::solana_program::system_instruction::transfer(
             &ctx.accounts.buyer.key(),
@@ -60,7 +60,7 @@ pub mod solana_nft_marketplace {
 
 #[derive(Accounts)]
 pub struct ListNFT<'info> {
-    #[account(init, payer = seller, space = 8 + 32 + 32 + 8 + 1)]
+    #[account(init, payer = seller, space = 8 + 32 + 32 + 8 + 8)]
     pub listing: Account<'info, Listing>,
     #[account(mut)]
     pub seller: Signer<'info>,

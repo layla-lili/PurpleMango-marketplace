@@ -25,7 +25,27 @@ logs/
 # Build/dist
 dist/
 build/
+*.tsbuildinfo
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+nft_marketplace.db
+
+# Solana keypairs (SECURITY - NEVER COMMIT KEYS!)
+.keypairs/
+keypairs/
+*keypair.json
 
 # OS files
 Thumbs.db
 .DS_Store
+
+# Testing
+coverage/
+.coverage
+
+# Temporary files
+tmp/
+temp/
