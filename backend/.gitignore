@@ -38,6 +38,9 @@ nft_marketplace.db
 keypairs/
 *keypair.json
 
+# Solana test validator
+test-ledger/
+
 # OS files
 Thumbs.db
 .DS_Store
