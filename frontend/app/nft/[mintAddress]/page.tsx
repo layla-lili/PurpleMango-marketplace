@@ -2,18 +2,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useWallet, useConnection } from "@solana/wallet-adapter-react";
-import {
-  PublicKey,
-  Transaction,
-  SystemProgram,
-  LAMPORTS_PER_SOL,
-} from "@solana/web3.js";
+import { Transaction } from "@solana/web3.js";
 import Header from "@/components/Header";
 import Image from "next/image";
 
 interface NFTDetail {
+  id: string;
   mintAddress: string;
   name?: string;
   image?: string;
@@ -21,22 +17,31 @@ interface NFTDetail {
   owner?: string;
   price?: number;
   isListed?: boolean;
-  listing?: any;
-  transfers?: any[];
+  isTemporary?: boolean;
   attributes?: any[];
+}
+
+interface Listing {
+  id: string;
+  seller: string;
+  price: number;
+  isActive: boolean;
 }
 
 export default function NFTDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const mintAddress = params.mintAddress as string;
-  const { publicKey, sendTransaction } = useWallet();
+  const { publicKey, signTransaction } = useWallet();
   const { connection } = useConnection();
 
   const [nft, setNft] = useState<NFTDetail | null>(null);
+  const [listing, setListing] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
   const [buying, setBuying] = useState(false);
   const [listingPrice, setListingPrice] = useState("");
-  const [listing, setListing] = useState(false);
+  const [isListing, setIsListing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchNFTDetails();
@@ -44,6 +49,7 @@ export default function NFTDetailPage() {
 
   const fetchNFTDetails = async () => {
     try {
+      setError(null);
       const response = await fetch(
         `http://localhost:8080/api/nfts/${mintAddress}`,
       );
@@ -53,10 +59,26 @@ export default function NFTDetailPage() {
       }
 
       const data = await response.json();
-      // Backend returns { success: true, data: {...NFT} }
-      setNft(data.data || data);
-    } catch (error) {
-      console.error("Error fetching NFT details:", error);
+      const nftData = data.data || data;
+      setNft(nftData);
+
+      // Fetch listing info if exists
+      if (nftData?.id) {
+        const listingsResponse = await fetch(
+          `http://localhost:8080/api/listings`,
+        );
+        const listingsData = await listingsResponse.json();
+        const activeListings = listingsData?.data?.listings || [];
+        const nftListing = activeListings.find(
+          (l: any) => l.nftId === nftData.id && l.isActive,
+        );
+        if (nftListing) {
+          setListing(nftListing);
+        }
+      }
+    } catch (err: any) {
+      console.error("Error fetching NFT details:", err);
+      setError("Failed to load NFT details");
       setNft(null);
     } finally {
       setLoading(false);
@@ -64,82 +86,167 @@ export default function NFTDetailPage() {
   };
 
   const handleBuy = async () => {
-    if (!publicKey || !nft?.listing?.price) {
-      alert("Please connect your wallet first");
+    if (!publicKey || !signTransaction) {
+      setError("Please connect your wallet first");
+      return;
+    }
+
+    if (!listing) {
+      setError("NFT is not listed for sale");
       return;
     }
 
     setBuying(true);
+    setError(null);
+
     try {
-      // Create a simple SOL transfer transaction (simplified for MVP)
-      const sellerPubkey = new PublicKey(nft.listing.seller);
-      const transaction = new Transaction().add(
-        SystemProgram.transfer({
-          fromPubkey: publicKey,
-          toPubkey: sellerPubkey,
-          lamports: nft.listing.price * LAMPORTS_PER_SOL,
-        }),
+      // Step 1: Request serialized transaction from backend
+      const txResponse = await fetch(
+        "http://localhost:8080/api/transactions/create-buy-tx",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            listingId: listing.id,
+            buyerAddress: publicKey.toString(),
+          }),
+        },
       );
 
-      const signature = await sendTransaction(transaction, connection);
-      await connection.confirmTransaction(signature, "confirmed");
-
-      alert("Purchase successful! 🎉");
-
-      // Update backend
-      if (nft.listing?.id) {
-        await fetch(
-          `http://localhost:8080/api/listings/${nft.listing.id}/buy`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              buyerAddress: publicKey.toString(),
-              transactionHash: signature,
-            }),
-          },
-        );
+      if (!txResponse.ok) {
+        const errData = await txResponse.json();
+        throw new Error(errData.message || "Failed to create transaction");
       }
 
-      fetchNFTDetails();
-    } catch (error) {
-      console.error("Error buying NFT:", error);
-      alert("Transaction failed. Please try again.");
+      const txData = await txResponse.json();
+
+      if (!txData.success) {
+        throw new Error(txData.message || "Failed to create transaction");
+      }
+
+      // Step 2: Deserialize transaction from base64
+      const txBuffer = Buffer.from(txData.data.transaction, "base64");
+      const transaction = Transaction.from(txBuffer);
+
+      // Step 3: User signs transaction
+      const signedTx = await signTransaction(transaction);
+
+      // Step 4: Send signed transaction to blockchain
+      const signature = await connection.sendRawTransaction(
+        signedTx.serialize(),
+      );
+
+      // Step 5: Wait for confirmation
+      await connection.confirmTransaction(signature, "confirmed");
+
+      // Step 6: Confirm purchase on backend
+      const confirmResponse = await fetch(
+        "http://localhost:8080/api/transactions/confirm-purchase",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            listingId: listing.id,
+            buyerAddress: publicKey.toString(),
+            transactionHash: signature,
+          }),
+        },
+      );
+
+      if (!confirmResponse.ok) {
+        throw new Error("Failed to confirm purchase on backend");
+      }
+
+      setError(null);
+      alert("🎉 Purchase successful! NFT transferred to your wallet.");
+
+      // Refresh page
+      setTimeout(() => router.refresh(), 1000);
+    } catch (err: any) {
+      console.error("Buy error:", err);
+      setError(err.message || "Failed to complete purchase");
+      alert(`Transaction failed: ${err.message}`);
     } finally {
       setBuying(false);
     }
   };
 
   const handleListForSale = async () => {
-    if (!publicKey || !listingPrice) {
-      alert("Please enter a price");
+    if (!publicKey) {
+      setError("Please connect your wallet first");
       return;
     }
 
-    setListing(true);
-    try {
-      const response = await fetch("http://localhost:8080/api/listings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mintAddress,
-          seller: publicKey.toString(),
-          price: parseFloat(listingPrice),
-        }),
-      });
+    if (!listingPrice || parseFloat(listingPrice) <= 0) {
+      setError("Please enter a valid price");
+      return;
+    }
 
-      if (response.ok) {
-        alert("NFT listed for sale! 🎉");
-        setListingPrice("");
-        fetchNFTDetails();
-      } else {
-        alert("Failed to list NFT");
+    setIsListing(true);
+    setError(null);
+
+    try {
+      const response = await fetch(
+        "http://localhost:8080/api/transactions/list-nft",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nftMintAddress: mintAddress,
+            sellerAddress: publicKey.toString(),
+            price: parseFloat(listingPrice),
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!data.success) {
+        throw new Error(data.message || "Failed to list NFT");
       }
-    } catch (error) {
-      console.error("Error listing NFT:", error);
-      alert("Failed to list NFT. Please try again.");
+
+      setListingPrice("");
+      setError(null);
+      alert(`✅ NFT listed for ${listingPrice} SOL!`);
+
+      // Refresh page
+      setTimeout(() => router.refresh(), 1000);
+    } catch (err: any) {
+      console.error("List error:", err);
+      setError(err.message || "Failed to list NFT");
+      alert(`Failed to list NFT: ${err.message}`);
     } finally {
-      setListing(false);
+      setIsListing(false);
+    }
+  };
+
+  const handleCancelListing = async () => {
+    if (!listing) return;
+
+    try {
+      const response = await fetch(
+        "http://localhost:8080/api/transactions/cancel-listing",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            listingId: listing.id,
+            ownerAddress: publicKey?.toString(),
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (data.success) {
+        alert("✅ Listing cancelled!");
+        setListing(null);
+        router.refresh();
+      } else {
+        setError(data.message || "Failed to cancel listing");
+      }
+    } catch (err: any) {
+      setError(err.message || "Failed to cancel listing");
     }
   };
 
@@ -154,18 +261,16 @@ export default function NFTDetailPage() {
     );
   }
 
-  if (!nft) {
+  if (!nft || error) {
     return (
       <div className="min-h-screen bg-gray-50">
         <Header />
         <div className="text-center py-12">
-          <p className="text-gray-600">NFT not found</p>
+          <p className="text-gray-600 text-lg">{error || "NFT not found"}</p>
         </div>
       </div>
     );
   }
-
-  const isOwner = publicKey?.toString() === nft.owner;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -244,32 +349,49 @@ export default function NFTDetailPage() {
             </div>
 
             {/* Listing & Purchase */}
-            {nft.listing && nft.listing.isActive ? (
+            {error && (
+              <div className="bg-red-50 border border-red-200 p-4 rounded-lg">
+                <p className="text-red-800 font-semibold">⚠️ {error}</p>
+              </div>
+            )}
+
+            {listing && listing.isActive ? (
               <div className="bg-white p-6 rounded-lg shadow border-2 border-green-200">
                 <div className="flex justify-between items-center mb-4">
                   <span className="text-gray-600 font-semibold">
                     Current Price
                   </span>
                   <span className="text-4xl font-bold text-green-600">
-                    {nft.listing.price} SOL
+                    {listing.price} SOL
                   </span>
                 </div>
 
                 <button
                   onClick={handleBuy}
-                  disabled={buying || !publicKey || isOwner}
+                  disabled={
+                    buying || !publicKey || publicKey.toString() === nft?.owner
+                  }
                   className="w-full bg-green-600 text-white py-4 rounded-lg font-semibold hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition"
                 >
                   {!publicKey
                     ? "Connect Wallet to Buy"
-                    : isOwner
+                    : publicKey.toString() === nft?.owner
                       ? "You Own This NFT"
                       : buying
-                        ? "Processing..."
+                        ? "Processing Transaction..."
                         : "Buy Now"}
                 </button>
+
+                {publicKey?.toString() === nft?.owner && (
+                  <button
+                    onClick={handleCancelListing}
+                    className="w-full mt-3 bg-red-600 text-white py-2 rounded-lg font-semibold hover:bg-red-700 transition"
+                  >
+                    Cancel Listing
+                  </button>
+                )}
               </div>
-            ) : isOwner ? (
+            ) : publicKey?.toString() === nft?.owner ? (
               <div className="bg-white p-6 rounded-lg shadow">
                 <h2 className="font-semibold text-lg mb-4">List for Sale</h2>
                 <div className="space-y-3">
@@ -284,10 +406,10 @@ export default function NFTDetailPage() {
                   />
                   <button
                     onClick={handleListForSale}
-                    disabled={listing || !listingPrice}
-                    className="w-full bg-purple-600 text-white py-3 rounded-lg font-semibold hover:bg-purple-700 disabled:bg-gray-400 transition"
+                    disabled={isListing || !listingPrice}
+                    className="w-full bg-purple-600 text-white py-3 rounded-lg font-semibold hover:bg-purple-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition"
                   >
-                    {listing ? "Listing..." : "List for Sale"}
+                    {isListing ? "Listing..." : "List for Sale"}
                   </button>
                 </div>
               </div>
@@ -300,31 +422,7 @@ export default function NFTDetailPage() {
             )}
 
             {/* Transfer History */}
-            {nft.transfers && nft.transfers.length > 0 && (
-              <div className="bg-white p-6 rounded-lg shadow">
-                <h2 className="font-semibold text-lg mb-4">Transfer History</h2>
-                <div className="space-y-3">
-                  {nft.transfers.map((transfer: any, idx: number) => (
-                    <div
-                      key={idx}
-                      className="border-l-4 border-purple-600 pl-4 py-2"
-                    >
-                      <p className="text-sm text-gray-600">
-                        {new Date(transfer.timestamp).toLocaleDateString()}
-                      </p>
-                      <p className="text-xs font-mono text-gray-500 break-all">
-                        {transfer.fromAddress
-                          ? `From: ${transfer.fromAddress.slice(0, 8)}...`
-                          : "Minted"}
-                      </p>
-                      <p className="text-xs font-mono text-gray-500 break-all">
-                        To: {transfer.toAddress.slice(0, 8)}...
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            {/* Coming soon: Display transfer history */}
           </div>
         </div>
       </main>

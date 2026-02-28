@@ -7,11 +7,16 @@ import NFTCard from "@/components/NFTCard";
 import Link from "next/link";
 
 interface PortfolioNFT {
+  id: string;
   mintAddress: string;
   name?: string;
   image?: string;
-  price?: number;
   isListed?: boolean;
+  listing?: {
+    id: string;
+    price: number;
+    isActive: boolean;
+  };
 }
 
 export default function PortfolioPage() {
@@ -46,7 +51,27 @@ export default function PortfolioPage() {
           const ownedNfts = allNfts.filter(
             (nft: any) => nft.owner === publicKey.toString(),
           );
-          setNfts(ownedNfts);
+
+          // Fetch listings to combine with NFTs
+          const listingsRes = await fetch("http://localhost:8080/api/listings");
+          if (listingsRes.ok) {
+            const listingsData = await listingsRes.json();
+            const listings = listingsData?.data?.listings || [];
+            const listingMap: { [key: string]: any } = {};
+            listings.forEach((listing: any) => {
+              listingMap[listing.nftId] = listing;
+            });
+
+            // Combine NFTs with their listings
+            const combined = ownedNfts.map((nft: any) => ({
+              ...nft,
+              listing: listingMap[nft.id],
+              isListed: !!listingMap[nft.id],
+            }));
+            setNfts(combined);
+          } else {
+            setNfts(ownedNfts);
+          }
         }
         throw new Error(`API error: ${response.status}`);
       }
@@ -54,7 +79,27 @@ export default function PortfolioPage() {
       const data = await response.json();
       // Backend returns { success: true, data: { nfts: [...], pages: X } }
       const nfts = data?.data?.nfts || [];
-      setNfts(nfts);
+
+      // Fetch listings to combine with NFTs
+      const listingsRes = await fetch("http://localhost:8080/api/listings");
+      if (listingsRes.ok) {
+        const listingsData = await listingsRes.json();
+        const listings = listingsData?.data?.listings || [];
+        const listingMap: { [key: string]: any } = {};
+        listings.forEach((listing: any) => {
+          listingMap[listing.nftId] = listing;
+        });
+
+        // Combine NFTs with their listings
+        const combined = nfts.map((nft: any) => ({
+          ...nft,
+          listing: listingMap[nft.id],
+          isListed: !!listingMap[nft.id],
+        }));
+        setNfts(combined);
+      } else {
+        setNfts(nfts);
+      }
     } catch (error) {
       console.error("Error fetching portfolio:", error);
       setNfts([]);
@@ -140,12 +185,14 @@ export default function PortfolioPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {nfts.map((nft) => (
-                <div key={nft.mintAddress} className="relative">
+                <div key={nft.id} className="relative">
                   <NFTCard
+                    id={nft.id}
                     mintAddress={nft.mintAddress}
                     name={nft.name}
                     image={nft.image}
-                    price={nft.price}
+                    listing={nft.listing}
+                    onBuySuccess={() => fetchPortfolio()}
                   />
                   {nft.isListed && (
                     <div className="absolute top-2 right-2 bg-green-500 text-white px-3 py-1 rounded-full text-sm font-semibold">

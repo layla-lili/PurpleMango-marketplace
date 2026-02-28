@@ -7,10 +7,15 @@ import NFTCard from "@/components/NFTCard";
 import Link from "next/link";
 
 interface NFT {
+  id: string;
   mintAddress: string;
   name?: string;
   image?: string;
-  price?: number;
+  listing?: {
+    id: string;
+    price: number;
+    isActive: boolean;
+  };
 }
 
 export default function ExplorePage() {
@@ -27,17 +32,34 @@ export default function ExplorePage() {
   const fetchNFTs = async () => {
     setLoading(true);
     try {
-      const response = await fetch(
+      // Fetch NFTs
+      const nftResponse = await fetch(
         `http://localhost:8080/api/nfts?page=${page}&limit=${limit}`,
       );
-      if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
+      if (!nftResponse.ok) {
+        throw new Error(`API error: ${nftResponse.status}`);
       }
-      const data = await response.json();
-      // Backend returns { success: true, data: { nfts: [...], pages: X, total: Y } }
-      const nfts = data?.data?.nfts || [];
-      const pages = data?.data?.pages || 1;
-      setNfts(nfts);
+      const nftData = await nftResponse.json();
+      const nftList = nftData?.data?.nfts || [];
+      const pages = nftData?.data?.pages || 1;
+
+      // Fetch listings to get prices
+      const listingsResponse = await fetch(
+        "http://localhost:8080/api/listings",
+      );
+      const listingsData = await listingsResponse.json();
+      const listings = listingsData?.data?.listings || [];
+
+      // Map listings to NFTs by nftId
+      const listingMap = new Map(listings.map((l: any) => [l.nftId, l]));
+
+      // Combine NFT and listing data
+      const nftsWithListings = nftList.map((nft: any) => ({
+        ...nft,
+        listing: listingMap.get(nft.id),
+      }));
+
+      setNfts(nftsWithListings);
       setTotalPages(pages);
     } catch (error) {
       console.error("Error fetching NFTs:", error);
@@ -98,11 +120,13 @@ export default function ExplorePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {nfts.map((nft) => (
                 <NFTCard
-                  key={nft.mintAddress}
+                  key={nft.id}
+                  id={nft.id}
                   mintAddress={nft.mintAddress}
                   name={nft.name}
                   image={nft.image}
-                  price={nft.price}
+                  listing={nft.listing}
+                  onBuySuccess={() => fetchNFTs()}
                 />
               ))}
             </div>

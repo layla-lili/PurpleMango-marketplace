@@ -11,6 +11,12 @@ import {
   getHealth,
   getPortfolio,
 } from "../controllers/nft.controller";
+import {
+  createBuyTransaction,
+  createListTransaction,
+  confirmPurchase,
+  cancelListing as cancelListingTx,
+} from "../controllers/transaction.controller";
 
 const router = Router();
 
@@ -28,6 +34,12 @@ router.get("/api/listings", getListings);
 router.post("/api/listings", createListing);
 router.delete("/api/listings/:listingId", cancelListing);
 router.post("/api/listings/:listingId/buy", completePurchase);
+
+// Transaction endpoints (for buy/sell workflow)
+router.post("/api/transactions/create-buy-tx", createBuyTransaction);
+router.post("/api/transactions/list-nft", createListTransaction);
+router.post("/api/transactions/confirm-purchase", confirmPurchase);
+router.post("/api/transactions/cancel-listing", cancelListingTx);
 
 // Portfolio endpoint
 router.get("/api/portfolio/:owner", getPortfolio);
