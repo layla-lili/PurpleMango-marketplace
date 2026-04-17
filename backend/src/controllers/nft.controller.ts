@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { NFTService } from "../services/nft.service";
+import { CreateNFTSchema, SubmitNFTSchema, CreateNFTRequest } from "../validators/nft.validators";
 import {
   ApiResponse,
   CreateNftRequest,
@@ -7,6 +8,7 @@ import {
   CreateListingRequest,
   BuyNftRequest,
 } from "../types";
+import z from "zod";
 
 const nftService = new NFTService();
 
@@ -61,20 +63,28 @@ export const getNFTByMint = async (req: Request, res: Response) => {
   }
 };
 
+
+
 export const mintNFT = async (req: Request, res: Response) => {
   try {
-    const data: CreateNftRequest = req.body;
+    // ✅ Validate input with Zod
+    const data = CreateNFTSchema.parse(req.body);
 
-    // Validation
-    if (!data.name || !data.owner) {
-      return res.status(400).json({
-        success: false,
-        error: "Name and owner are required",
-      });
-    }
+    // Transform attributes from Record to array format if needed
+    const transformedData: CreateNftRequest = {
+      name: data.name,
+      owner: data.owner,
+      description: data.description,
+      image: data.image,
+      attributes: data.attributes && typeof data.attributes === 'object' && !Array.isArray(data.attributes)
+        ? Object.entries(data.attributes).map(([trait_type, value]) => ({
+            trait_type,
+            value: String(value),
+          }))
+        : data.attributes as { trait_type: string; value: string; }[] | undefined,
+    };
 
-    // Try on-chain minting first, fallback to temporary
-    const result = await nftService.createOnChainNFT(data);
+    const result = await nftService.createOnChainNFT(transformedData);
 
     res.status(201).json({
       success: result.success,
@@ -86,6 +96,15 @@ export const mintNFT = async (req: Request, res: Response) => {
       },
     });
   } catch (error: any) {
+    // ✅ Handle Zod validation errors
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({
+        success: false,
+        error: "Validation failed",
+        details: error.issues,
+      });
+    }
+
     res.status(500).json({
       success: false,
       error: error.message || "Failed to mint NFT",
@@ -95,14 +114,8 @@ export const mintNFT = async (req: Request, res: Response) => {
 
 export const submitNFT = async (req: Request, res: Response) => {
   try {
-    const { mintAddress }: SubmitNftRequest = req.body;
-
-    if (!mintAddress) {
-      return res.status(400).json({
-        success: false,
-        error: "Mint address is required",
-      });
-    }
+    // ✅ Validate input
+    const { mintAddress } = SubmitNFTSchema.parse(req.body);
 
     const nft = await nftService.submitExistingNFT(mintAddress);
 
@@ -112,6 +125,14 @@ export const submitNFT = async (req: Request, res: Response) => {
       data: nft,
     });
   } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({
+        success: false,
+        error: "Validation failed",
+        details: error.issues,
+      });
+    }
+
     res.status(400).json({
       success: false,
       error: error.message || "Failed to submit NFT",

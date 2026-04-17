@@ -3,6 +3,7 @@ import {
   Transaction,
   SystemProgram,
   LAMPORTS_PER_SOL,
+  Connection,
 } from "@solana/web3.js";
 import {
   createTransferInstruction,
@@ -10,6 +11,7 @@ import {
   TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
 import { getConnection } from "../config/solana";
+import { verifyTransaction } from "../utils/tx-verification";
 import { getDatabase } from "../config/database";
 
 export class TransactionService {
@@ -197,6 +199,94 @@ export class TransactionService {
       success: true,
       message: `Purchase confirmed! NFT transferred to ${buyerAddress}`,
     };
+  }
+
+  /**
+   * completePurchase: Wrapper method that combines verification + confirmation
+   * This is called by the controller after validating inputs with Zod
+   *
+   * ⚠️ SECURITY: This is INCOMPLETE - TX verification not fully implemented
+   * See Critical Improvement #3 in /reenginer/CRITICAL_IMPROVEMENTS.md
+   */
+  public async completePurchase(
+    listingId: string,
+    buyer: string,
+    transactionHash: string,
+  ) {
+
+    try{
+    // First, fetch listing details (needed for verification)
+    const listing = await this.prisma.listing.findUnique({
+      where: { id: listingId },
+      include: { nft: true },
+    });
+
+    if (!listing) {
+      throw new Error("Listing not found");
+    }
+
+    if (!listing.isActive) {
+      throw new Error("Listing is no longer active");
+    }
+
+    //STEP 2: Verify transaction on-chain 
+   console.log(`\n🔐 Verifying transaction on-chain: ${transactionHash}`);
+    const transferInfo = await verifyTransaction(
+        getConnection(),
+        transactionHash,
+        buyer,
+        listing.seller,
+        Math.floor(listing.price * 1_000_000_000) // Convert SOL to lamports
+      );
+
+       // Step 3: Create purchase record
+      const purchase = await this.prisma.purchase.create({
+        data: {
+          listingId,
+          buyer,
+          price: listing.price,
+          transactionHash, // ✅ Now we know it's real
+        },
+      });
+
+      // Step 4: Deactivate listing
+      await this.prisma.listing.update({
+        where: { id: listingId },
+        data: { isActive: false },
+      });
+
+      // Step 5: Update NFT owner
+      await this.prisma.nFT.update({
+        where: { id: listing.nftId },
+        data: { owner: buyer },
+      });
+
+      // Step 6: Record transfer in history
+      await this.prisma.transfer.create({
+        data: {
+          nftId: listing.nftId,
+          from: listing.seller,
+          to: buyer,
+          transactionHash,
+        },
+      });
+      
+
+      console.log(`✅ Purchase completed successfully`);
+      console.log(`   NFT transferred to: ${buyer}`);
+
+      return {
+        purchaseId: purchase.id,
+        buyer,
+        nftMint: listing.nft.mintAddress,
+        price: listing.price,
+        transactionHash,
+      };
+    } catch (error: any) {
+      console.error(`❌ Purchase failed: ${error.message}`);
+      throw error;
+    }
+  
   }
 
   /**

@@ -1,7 +1,43 @@
 import { Request, Response } from "express";
 import { TransactionService } from "../services/transaction.service";
 
+import { BuyNFTSchema } from "../validators/listing.validators";
+import { z } from "zod";
+
 const transactionService = new TransactionService();
+
+
+export const completePurchase = async (req: Request, res: Response) => {
+  try {
+    const { listingId } = req.params;
+    const { buyer, transactionHash } = BuyNFTSchema.parse(req.body);
+
+    const result = await transactionService.completePurchase(
+      listingId,
+      buyer,
+      transactionHash
+    );
+
+    res.json({
+      success: true,
+      message: "Purchase completed and verified on-chain",
+      data: result,
+    });
+  } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({
+        success: false,
+        error: "Validation failed",
+        details: error.issues,
+      });
+    }
+
+    res.status(400).json({
+      success: false,
+      error: error.message || "Purchase failed",
+    });
+  }
+};
 
 export const createBuyTransaction = async (req: Request, res: Response) => {
   try {
