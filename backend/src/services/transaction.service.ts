@@ -9,13 +9,91 @@ import {
   createTransferInstruction,
   getAssociatedTokenAddress,
   TOKEN_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountInstruction,
+  createApproveInstruction,
 } from "@solana/spl-token";
-import { getConnection } from "../config/solana";
+import { getConnection, getMintKeypair } from "../config/solana";
 import { verifyTransaction } from "../utils/tx-verification";
 import { getDatabase } from "../config/database";
 
 export class TransactionService {
   private prisma = getDatabase();
+
+  /**
+   * Create an approval transaction for a seller to approve NFT transfer
+   * Seller signs this to allow the buyer to transfer their NFT
+   */
+  public async createApprovalTransaction(
+    nftMintAddress: string,
+    sellerAddress: string,
+    buyerAddress: string,
+  ): Promise<{ transaction: string; message: string }> {
+    const connection = getConnection();
+    const seller = new PublicKey(sellerAddress);
+    const buyer = new PublicKey(buyerAddress);
+    const nftMint = new PublicKey(nftMintAddress);
+
+    try {
+      // Detect which program owns the NFT mint
+      let tokenProgramId = TOKEN_PROGRAM_ID;
+      try {
+        const mintAccountInfo = await connection.getAccountInfo(nftMint);
+        if (mintAccountInfo) {
+          tokenProgramId = mintAccountInfo.owner;
+          console.log(
+            `✅ NFT Mint program detected (approval): ${tokenProgramId.toBase58()}`,
+          );
+        }
+      } catch (error) {
+        console.warn(
+          `⚠️ Could not fetch mint account info for approval, using default TOKEN_PROGRAM_ID`,
+        );
+      }
+
+      const sellerTokenAccount = await getAssociatedTokenAddress(
+        nftMint,
+        seller,
+        false,
+        tokenProgramId,
+      );
+
+      // Create approval transaction
+      const transaction = new Transaction();
+
+      // Instruction: Approve buyer to transfer this NFT
+      const approveIx = createApproveInstruction(
+        sellerTokenAccount, // token account to approve from
+        buyer, // delegate (spender)
+        seller, // owner of the token account
+        1n, // amount (1 for NFT)
+        [], // multiSigners
+        tokenProgramId, // ✅ Use the detected program ID
+      );
+      transaction.add(approveIx);
+
+      // Add blockhash
+      const blockHash = await connection.getLatestBlockhash();
+      transaction.recentBlockhash = blockHash.blockhash;
+      transaction.feePayer = seller;
+
+      // Serialize transaction
+      const serializedTx = transaction.serialize({
+        requireAllSignatures: false,
+        verifySignatures: false,
+      });
+      const txBase64 = serializedTx.toString("base64");
+
+      return {
+        transaction: txBase64,
+        message: `Approval transaction created. Seller must sign to delegate NFT transfer authority to buyer.`,
+      };
+    } catch (error) {
+      console.error("Error creating approval transaction:", error);
+      throw new Error("Failed to create approval transaction");
+    }
+  }
 
   /**
    * Create a buy transaction for an NFT
@@ -43,6 +121,23 @@ export class TransactionService {
     // Price in lamports
     const priceInLamports = Math.round(listing.price * LAMPORTS_PER_SOL);
 
+    // ⚠️ CRITICAL FIX: Detect which program owns the NFT mint
+    // It could be Token Program (Tokenkeg) or Token-2022 (Tokenz)
+    let tokenProgramId = TOKEN_PROGRAM_ID;
+    try {
+      const mintAccountInfo = await connection.getAccountInfo(nftMint);
+      if (mintAccountInfo) {
+        tokenProgramId = mintAccountInfo.owner;
+        console.log(
+          `✅ NFT Mint program detected: ${tokenProgramId.toBase58()}`,
+        );
+      }
+    } catch (error) {
+      console.warn(
+        `⚠️ Could not fetch mint account info, using default TOKEN_PROGRAM_ID`,
+      );
+    }
+
     // Create transaction
     const transaction = new Transaction();
 
@@ -54,43 +149,116 @@ export class TransactionService {
     });
     transaction.add(transferSolIx);
 
-    // Instruction 2: Transfer NFT from seller to buyer
+    // Instruction 2 & 3: Create buyer's ATA and transfer NFT
     try {
       const sellerTokenAccount = await getAssociatedTokenAddress(
         nftMint,
         seller,
+        false,
+        tokenProgramId, // ✅ Pass the detected program ID
       );
-      const buyerTokenAccount = await getAssociatedTokenAddress(nftMint, buyer);
+      const buyerTokenAccount = await getAssociatedTokenAddress(
+        nftMint,
+        buyer,
+        false,
+        tokenProgramId, // ✅ Pass the detected program ID
+      );
 
-      const transferNftIx = createTransferInstruction(
-        sellerTokenAccount,
-        buyerTokenAccount,
-        seller, // authority (seller approves the transfer)
-        1, // NFT amount (always 1 for NFT)
-        [],
-        TOKEN_PROGRAM_ID,
-      );
-      transaction.add(transferNftIx);
+      // 🔍 DEBUG: Log all addresses for verification
+      console.log(`\n📋 DEBUG Buy Transaction Addresses:`);
+      console.log(`   Mint: ${nftMint.toBase58()}`);
+      console.log(`   Seller: ${seller.toBase58()}`);
+      console.log(`   Buyer: ${buyer.toBase58()}`);
+      console.log(`   TokenProgramId: ${tokenProgramId.toBase58()}`);
+      console.log(`   Seller ATA: ${sellerTokenAccount.toBase58()}`);
+      console.log(`   Buyer ATA: ${buyerTokenAccount.toBase58()}`);
+
+      // Check seller's token account balance
+      try {
+        const sellerAtaInfo =
+          await connection.getAccountInfo(sellerTokenAccount);
+        if (sellerAtaInfo) {
+          console.log(
+            `   ✅ Seller ATA exists, owner: ${sellerAtaInfo.owner.toBase58()}`,
+          );
+          console.log(`      Balance: ${sellerAtaInfo.lamports} lamports`);
+        } else {
+          console.log(`   ❌ Seller ATA does NOT exist at calculated address!`);
+        }
+      } catch (e) {
+        console.log(`   ⚠️ Could not check seller ATA: ${e}`);
+      }
+
+      // Check if buyer ATA exists
+      let buyerAtaExists = false;
+      try {
+        const buyerAtaInfo = await connection.getAccountInfo(buyerTokenAccount);
+        if (buyerAtaInfo) {
+          buyerAtaExists = true;
+          console.log(`   ✅ Buyer ATA already exists.`);
+        } else {
+          console.log(`   ❌ Buyer ATA does NOT exist. Needs creation.`);
+        }
+      } catch (e) {
+        console.log(`   ⚠️ Could not check buyer ATA: ${e}`);
+      }
+
+      // Instruction 2: Create buyer's ATA if it doesn't exist
+      if (!buyerAtaExists) {
+        const createBuyerAtaIx = createAssociatedTokenAccountInstruction(
+          buyer, // payer
+          buyerTokenAccount, // associated token account address
+          buyer, // owner
+          nftMint, // mint
+          tokenProgramId, // ✅ The program that owns this mint
+          ASSOCIATED_TOKEN_PROGRAM_ID, // ✅ The ATA program
+        );
+        transaction.add(createBuyerAtaIx);
+      }
+
+      // Instruction 3: Transfer NFT from seller to buyer
+      // Seller must sign this transaction to authorize the transfer
+      // Only add transfer if buyer and seller ATA are different (prevent self-trade 0xc error)
+      if (!sellerTokenAccount.equals(buyerTokenAccount)) {
+        const transferNftIx = createTransferInstruction(
+          sellerTokenAccount, // source (seller's token account)
+          buyerTokenAccount, // destination (buyer's ATA)
+          seller, // authority (seller owns the NFT)
+          1n, // amount (BigInt for NFT)
+          [], // multiSigners
+          tokenProgramId, // ✅ Use the detected program ID
+        );
+        transaction.add(transferNftIx);
+      } else {
+        console.log(
+          `   ⚠️ Skipping NFT transfer because buyer and seller are the same account.`,
+        );
+      }
     } catch (error) {
       console.error("Error creating NFT transfer instruction:", error);
       throw new Error("Failed to create NFT transfer instruction");
     }
 
-    // Set recent blockhash
+    // Add a blockhash (required for serialization)
+    // Frontend will REPLACE this with fresh blockhash before signing
     const blockHash = await connection.getLatestBlockhash();
     transaction.recentBlockhash = blockHash.blockhash;
     transaction.feePayer = buyer;
 
+    // ⚠️ REQUIRES 2 SIGNATURES:
+    // 1. Buyer: pays fees (feePayer) + creates ATA
+    // 2. Seller: authorizes NFT transfer (authority on token account)
+
     // Serialize transaction
     const serializedTx = transaction.serialize({
-      requireAllSignatures: false, // Buyer will sign
+      requireAllSignatures: false, // Both will sign
       verifySignatures: false,
     });
     const txBase64 = serializedTx.toString("base64");
 
     return {
       transaction: txBase64,
-      message: `Transaction created. Total: ${listing.price} SOL. Please sign with your wallet.`,
+      message: `⚠️ Requires 2 signatures: Buyer (fee payer) + Seller (authorize transfer). Total: ${listing.price} SOL`,
     };
   }
 
@@ -213,33 +381,32 @@ export class TransactionService {
     buyer: string,
     transactionHash: string,
   ) {
+    try {
+      // First, fetch listing details (needed for verification)
+      const listing = await this.prisma.listing.findUnique({
+        where: { id: listingId },
+        include: { nft: true },
+      });
 
-    try{
-    // First, fetch listing details (needed for verification)
-    const listing = await this.prisma.listing.findUnique({
-      where: { id: listingId },
-      include: { nft: true },
-    });
+      if (!listing) {
+        throw new Error("Listing not found");
+      }
 
-    if (!listing) {
-      throw new Error("Listing not found");
-    }
+      if (!listing.isActive) {
+        throw new Error("Listing is no longer active");
+      }
 
-    if (!listing.isActive) {
-      throw new Error("Listing is no longer active");
-    }
-
-    //STEP 2: Verify transaction on-chain 
-   console.log(`\n🔐 Verifying transaction on-chain: ${transactionHash}`);
-    const transferInfo = await verifyTransaction(
+      //STEP 2: Verify transaction on-chain
+      console.log(`\n🔐 Verifying transaction on-chain: ${transactionHash}`);
+      const transferInfo = await verifyTransaction(
         getConnection(),
         transactionHash,
         buyer,
         listing.seller,
-        Math.floor(listing.price * 1_000_000_000) // Convert SOL to lamports
+        Math.floor(listing.price * 1_000_000_000), // Convert SOL to lamports
       );
 
-       // Step 3: Create purchase record
+      // Step 3: Create purchase record
       const purchase = await this.prisma.purchase.create({
         data: {
           listingId,
@@ -270,7 +437,6 @@ export class TransactionService {
           transactionHash,
         },
       });
-      
 
       console.log(`✅ Purchase completed successfully`);
       console.log(`   NFT transferred to: ${buyer}`);
@@ -286,7 +452,6 @@ export class TransactionService {
       console.error(`❌ Purchase failed: ${error.message}`);
       throw error;
     }
-  
   }
 
   /**

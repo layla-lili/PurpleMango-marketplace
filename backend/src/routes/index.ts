@@ -16,6 +16,7 @@ import {
   createListTransaction,
   confirmPurchase,
   cancelListing as cancelListingTx,
+  createApprovalTransaction,
 } from "../controllers/transaction.controller";
 
 const router = Router();
@@ -40,6 +41,7 @@ router.post("/api/transactions/create-buy-tx", createBuyTransaction);
 router.post("/api/transactions/list-nft", createListTransaction);
 router.post("/api/transactions/confirm-purchase", confirmPurchase);
 router.post("/api/transactions/cancel-listing", cancelListingTx);
+router.post("/api/transactions/create-approval", createApprovalTransaction);
 
 // Portfolio endpoint
 router.get("/api/portfolio/:owner", getPortfolio);

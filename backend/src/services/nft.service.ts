@@ -9,7 +9,14 @@ import {
 import { NFTMetadata, CreateNftRequest, MintResult } from "../types";
 import { PublicKey, Keypair } from "@solana/web3.js";
 import { PrismaClient } from "@prisma/client";
-import { createMint } from "@solana/spl-token";
+import {
+  createMint,
+  getAssociatedTokenAddress,
+  createAssociatedTokenAccountInstruction,
+  mintTo,
+  TOKEN_PROGRAM_ID,
+} from "@solana/spl-token";
+import { Transaction } from "@solana/web3.js";
 
 export class NFTService {
   private prisma: PrismaClient;
@@ -62,23 +69,71 @@ export class NFTService {
 
       const connection = getConnection();
       const payer = getMintKeypair();
+      const owner = new PublicKey(data.owner);
 
       if (!payer) {
         console.warn("No payer keypair available");
         return this.createTemporaryNFT(data);
       }
 
-      // Create the mint using spl-token program (real on-chain mint)
+      // Step 1: Create the mint
       const mint = await createMint(
         connection,
         payer,
-        new PublicKey(data.owner),
-        new PublicKey(data.owner),
+        payer.publicKey, // mint authority (payer - we can sign)
+        owner, // freeze authority
         0, // 0 decimals for NFT
       );
 
       const mintAddress = mint.toString();
       console.log(`✅ Token mint created: ${mintAddress}`);
+
+      // Step 2: Create ATA for the owner
+      const ownerATA = await getAssociatedTokenAddress(mint, owner);
+      console.log(`✅ Owner ATA calculated: ${ownerATA.toBase58()}`);
+
+      // Step 3: Create ATA in a transaction (payer creates and funds it)
+      try {
+        const ataInfo = await connection.getAccountInfo(ownerATA);
+        if (!ataInfo) {
+          console.log(`📝 Creating owner ATA on-chain...`);
+          const createAtaTx = new Transaction().add(
+            createAssociatedTokenAccountInstruction(
+              payer.publicKey, // payer (pays for account creation)
+              ownerATA, // associated token account address
+              owner, // owner of the ATA
+              mint, // mint
+              TOKEN_PROGRAM_ID, // token program
+            ),
+          );
+
+          const createAtaSignature = await connection.sendTransaction(
+            createAtaTx,
+            [payer],
+          );
+          await connection.confirmTransaction(createAtaSignature, "confirmed");
+          console.log(`✅ Owner ATA created: ${createAtaSignature}`);
+        }
+      } catch (ataError) {
+        console.error("⚠️ Error creating ATA:", ataError);
+        throw new Error("Failed to create token account for owner");
+      }
+
+      // Step 4: Mint 1 token to the owner's ATA
+      try {
+        const mintSignature = await mintTo(
+          connection,
+          payer,
+          mint,
+          ownerATA,
+          payer.publicKey, // mint authority (payer - we can sign)
+          1n,
+        );
+        console.log(`✅ 1 NFT minted to owner's ATA: ${mintSignature}`);
+      } catch (mintError) {
+        console.error("❌ Failed to mint token:", mintError);
+        throw new Error("Failed to mint tokens to owner account");
+      }
 
       // Store in database
       await this.prisma.nFT.create({

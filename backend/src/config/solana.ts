@@ -17,28 +17,34 @@ export function initializeSolana(): {
   connection = new Connection(rpcUrl, "confirmed");
   console.log(`🔗 Solana connection established: ${rpcUrl}`);
 
-  // Try to initialize Metaplex with keypair for minting
+  // Try to initialize Metaplex with Solana CLI keypair
   try {
-    const keypairPath = path.join(
-      __dirname,
-      "../../.keypairs/mint-authority.json",
-    );
+    // First, try to load the Solana CLI keypair (funded with devnet SOL)
+    const homeDir = process.env.HOME || process.env.USERPROFILE || "";
+    const cliKeypairPath = path.join(homeDir, ".config/solana/id.json");
 
-    if (!fs.existsSync(path.dirname(keypairPath))) {
-      fs.mkdirSync(path.dirname(keypairPath), { recursive: true });
-    }
-
-    if (fs.existsSync(keypairPath)) {
-      const keypairData = JSON.parse(fs.readFileSync(keypairPath, "utf-8"));
-      mintKeypair = Keypair.fromSecretKey(new Uint8Array(keypairData));
-      console.log("🔑 Mint keypair loaded");
+    if (fs.existsSync(cliKeypairPath)) {
+      try {
+        const keypairData = JSON.parse(
+          fs.readFileSync(cliKeypairPath, "utf-8"),
+        );
+        mintKeypair = Keypair.fromSecretKey(new Uint8Array(keypairData));
+        console.log("🔑 Mint keypair loaded from Solana CLI config");
+        console.log(`📍 Address: ${mintKeypair.publicKey.toString()}`);
+      } catch (error) {
+        console.warn(
+          "⚠️  Failed to parse CLI keypair, creating new one:",
+          error,
+        );
+        mintKeypair = Keypair.generate();
+      }
     } else {
+      // Fallback: create new keypair if CLI keypair doesn't exist
       mintKeypair = Keypair.generate();
-      fs.writeFileSync(
-        keypairPath,
-        JSON.stringify(Array.from(mintKeypair.secretKey)),
+      console.log(
+        "⚠️  Solana CLI keypair not found at ~/.config/solana/id.json",
       );
-      console.log("⚠️  New mint keypair created!");
+      console.log("⚠️  Created new mint keypair!");
       console.log(
         `📍 Fund this address with SOL: ${mintKeypair.publicKey.toString()}`,
       );
@@ -71,7 +77,10 @@ export function getMetaplex(): Metaplex {
   return metaplex;
 }
 
-export function getMintKeypair(): Keypair | null {
+export function getMintKeypair(): Keypair {
+  if (!mintKeypair) {
+    throw new Error("Mint keypair not initialized");
+  }
   return mintKeypair;
 }
 

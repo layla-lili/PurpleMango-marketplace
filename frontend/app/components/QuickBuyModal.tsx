@@ -2,7 +2,7 @@
 "use client";
 
 import { useWallet, useConnection } from "@solana/wallet-adapter-react";
-import { Transaction } from "@solana/web3.js";
+import { Transaction, SendTransactionError } from "@solana/web3.js";
 import { useState } from "react";
 
 interface QuickBuyModalProps {
@@ -27,14 +27,18 @@ export default function QuickBuyModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleBuy = async () => {
+  const handleBuy = async (retryCount = 0) => {
     if (!publicKey || !signTransaction) {
       setError("Please connect your wallet");
       return;
     }
 
-    setLoading(true);
-    setError(null);
+    if (retryCount === 0) {
+      setLoading(true);
+      setError(null);
+    }
+
+    const maxRetries = 3;
 
     try {
       // Step 1: Request serialized transaction from backend
@@ -60,45 +64,100 @@ export default function QuickBuyModal({
         throw new Error(txData.message || "Failed to create transaction");
       }
 
-      // Step 2: Deserialize transaction
+      // Step 2: Deserialize transaction (has old blockhash)
       const txBuffer = Buffer.from(txData.data.transaction, "base64");
       const transaction = Transaction.from(txBuffer);
 
-      // Step 3: User signs
+      // Step 2.5: REPLACE with FRESH blockhash (critical fix!)
+      // This is done BEFORE wallet approval to keep it as fresh as possible
+      const { blockhash, lastValidBlockHeight } =
+        await connection.getLatestBlockhash("confirmed");
+      transaction.recentBlockhash = blockhash;
+      transaction.lastValidBlockHeight = lastValidBlockHeight;
+
+      // Step 3: User signs (may take time, but blockhash replacement is ready)
       const signedTx = await signTransaction(transaction);
 
-      // Step 4: Send to blockchain
-      const signature = await connection.sendRawTransaction(
-        signedTx.serialize(),
-      );
+      // Step 4: Send to blockchain immediately after signing
+      try {
+        const signature = await connection.sendRawTransaction(
+          signedTx.serialize(),
+          {
+            skipPreflight: false,
+            preflightCommitment: "confirmed",
+          },
+        );
 
-      // Step 5: Wait for confirmation
-      await connection.confirmTransaction(signature, "confirmed");
+        // Step 5: Wait for confirmation (timeout after 30 seconds)
+        const timeout = new Promise((_, reject) =>
+          setTimeout(
+            () => reject(new Error("Transaction confirmation timeout")),
+            30000,
+          ),
+        );
 
-      // Step 6: Confirm with backend
-      const confirmResponse = await fetch(
-        "http://localhost:8080/api/transactions/confirm-purchase",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            listingId,
-            buyerAddress: publicKey.toString(),
-            transactionHash: signature,
-          }),
-        },
-      );
+        await Promise.race([
+          connection.confirmTransaction(signature, "confirmed"),
+          timeout,
+        ]);
 
-      if (!confirmResponse.ok) {
-        throw new Error("Failed to confirm purchase");
+        // Step 6: Confirm with backend
+        const confirmResponse = await fetch(
+          "http://localhost:8080/api/transactions/confirm-purchase",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              listingId,
+              buyerAddress: publicKey.toString(),
+              transactionHash: signature,
+            }),
+          },
+        );
+
+        if (!confirmResponse.ok) {
+          throw new Error("Failed to confirm purchase on backend");
+        }
+
+        setError(null);
+        alert(
+          `✅ Purchase successful! Signature: ${signature.slice(0, 10)}...`,
+        );
+        setLoading(false);
+        onClose();
+        onSuccess?.();
+      } catch (sendError: any) {
+        const errorMsg = sendError.message || "";
+
+        // Check if this is a blockhash expiration error
+        const isBlockhashError =
+          errorMsg.includes("Blockhash not found") ||
+          errorMsg.includes("blockhash") ||
+          errorMsg.includes("too old");
+
+        if (isBlockhashError && retryCount < maxRetries - 1) {
+          console.log(
+            `⏱️  Blockhash expired, retrying... (${retryCount + 1}/${maxRetries - 1})`,
+          );
+          setError(
+            `⏱️  Transaction blockhash expired. Retrying... (${retryCount + 1}/${maxRetries - 1})`,
+          );
+
+          // Wait 1 second before retry
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+
+          // Retry with fresh transaction
+          return handleBuy(retryCount + 1);
+        } else if (isBlockhashError) {
+          throw new Error(
+            "⏱️  Transaction kept expiring. Please wait a moment and try again.",
+          );
+        } else {
+          throw sendError;
+        }
       }
-
-      alert(`🎉 Purchase successful!`);
-      onClose();
-      onSuccess?.();
     } catch (err: any) {
       setError(err.message || "Transaction failed");
-    } finally {
       setLoading(false);
     }
   };

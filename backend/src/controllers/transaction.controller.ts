@@ -6,7 +6,6 @@ import { z } from "zod";
 
 const transactionService = new TransactionService();
 
-
 export const completePurchase = async (req: Request, res: Response) => {
   try {
     const { listingId } = req.params;
@@ -15,7 +14,7 @@ export const completePurchase = async (req: Request, res: Response) => {
     const result = await transactionService.completePurchase(
       listingId,
       buyer,
-      transactionHash
+      transactionHash,
     );
 
     res.json({
@@ -155,6 +154,40 @@ export const cancelListing = async (req: Request, res: Response) => {
     res.status(400).json({
       success: false,
       message: error.message || "Failed to cancel listing",
+    });
+  }
+};
+
+export const createApprovalTransaction = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const { nftMintAddress, sellerAddress, buyerAddress } = req.body;
+
+    if (!nftMintAddress || !sellerAddress || !buyerAddress) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Missing required fields: nftMintAddress, sellerAddress, buyerAddress",
+      });
+    }
+
+    const result = await transactionService.createApprovalTransaction(
+      nftMintAddress,
+      sellerAddress,
+      buyerAddress,
+    );
+
+    res.json({
+      success: true,
+      data: result,
+    });
+  } catch (error: any) {
+    console.error("Error creating approval transaction:", error);
+    res.status(400).json({
+      success: false,
+      message: error.message || "Failed to create approval transaction",
     });
   }
 };
