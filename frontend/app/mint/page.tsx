@@ -77,6 +77,17 @@ export default function MintPage() {
     setMinting(true);
 
     try {
+      // Convert attributes array to record object for backend
+      // Frontend: [{ trait_type: "rarity", value: "rare" }]
+      // Backend expects: { "rarity": "rare" }
+      const attributesRecord = attributes.reduce(
+        (acc, attr) => {
+          acc[attr.trait_type] = attr.value;
+          return acc;
+        },
+        {} as Record<string, string>,
+      );
+
       const response = await fetch("http://localhost:8080/api/nfts/mint", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -85,7 +96,10 @@ export default function MintPage() {
           description: formData.description,
           image: formData.imageUrl || null,
           owner: publicKey.toString(),
-          attributes,
+          attributes:
+            Object.keys(attributesRecord).length > 0
+              ? attributesRecord
+              : undefined,
         }),
       });
 

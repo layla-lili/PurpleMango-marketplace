@@ -15,6 +15,7 @@ import {
   createAssociatedTokenAccountInstruction,
   mintTo,
   TOKEN_PROGRAM_ID,
+  ASSOCIATED_TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
 import { Transaction } from "@solana/web3.js";
 
@@ -103,7 +104,8 @@ export class NFTService {
               ownerATA, // associated token account address
               owner, // owner of the ATA
               mint, // mint
-              TOKEN_PROGRAM_ID, // token program
+              TOKEN_PROGRAM_ID, // token program (5th param)
+              ASSOCIATED_TOKEN_PROGRAM_ID, // ATA program (6th param) - CRITICAL!
             ),
           );
 
@@ -282,6 +284,13 @@ export class NFTService {
 
     if (!nft) {
       throw new Error("NFT not found");
+    }
+
+    // ❌ PREVENT listing temporary NFTs (those without real on-chain mints)
+    if (nft.isTemporary || mintAddress.startsWith("temp_")) {
+      throw new Error(
+        "Cannot list temporary NFTs. Only real on-chain NFTs can be traded. Mint a new NFT to get a real token address.",
+      );
     }
 
     return this.prisma.listing.create({

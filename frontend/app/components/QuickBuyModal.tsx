@@ -2,8 +2,8 @@
 "use client";
 
 import { useWallet, useConnection } from "@solana/wallet-adapter-react";
-import { Transaction, SendTransactionError } from "@solana/web3.js";
-import { useState } from "react";
+import { Transaction, SendTransactionError, PublicKey } from "@solana/web3.js";
+import { useState, useEffect } from "react";
 
 interface QuickBuyModalProps {
   isOpen: boolean;
@@ -11,6 +11,8 @@ interface QuickBuyModalProps {
   listingId: string;
   nftName: string;
   price: number;
+  sellerAddress?: string;
+  mintAddress?: string;
   onSuccess?: () => void;
 }
 
@@ -20,6 +22,8 @@ export default function QuickBuyModal({
   listingId,
   nftName,
   price,
+  sellerAddress: initialSellerAddress,
+  mintAddress: initialMintAddress,
   onSuccess,
 }: QuickBuyModalProps) {
   const { publicKey, signTransaction } = useWallet();
@@ -27,6 +31,41 @@ export default function QuickBuyModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [sellerAddress, setSellerAddress] = useState(initialSellerAddress);
+  const [mintAddress, setMintAddress] = useState(initialMintAddress);
+
+  // Fetch listing details if not provided
+  useEffect(() => {
+    if (!isOpen) return; // Don't fetch if modal is closed
+    if (sellerAddress && mintAddress) return; // Already have the details
+
+    const fetchListingDetails = async () => {
+      try {
+        const response = await fetch("http://localhost:8080/api/listings");
+        if (!response.ok) throw new Error("Failed to fetch listings");
+
+        const result = await response.json();
+        if (!result.success || !result.data.listings) {
+          throw new Error("Invalid listings response");
+        }
+
+        const listing = result.data.listings.find(
+          (l: any) => l.id === listingId,
+        );
+
+        if (!listing) throw new Error("Listing not found");
+
+        setSellerAddress(listing.seller);
+        setMintAddress(listing.mintAddress); // Changed from nftMint to mintAddress
+      } catch (err: any) {
+        setError("Failed to load listing details: " + err.message);
+      }
+    };
+
+    fetchListingDetails();
+  }, [isOpen, listingId]); // Only run when modal opens or listing changes
+
+  // Direct Purchase (No seller approval needed - buyer handles it all)
   const handleBuy = async (retryCount = 0) => {
     if (!publicKey || !signTransaction) {
       setError("Please connect your wallet");
@@ -41,7 +80,11 @@ export default function QuickBuyModal({
     const maxRetries = 3;
 
     try {
-      // Step 1: Request serialized transaction from backend
+      console.log("💰 Processing purchase...");
+      console.log(`   Buyer: ${publicKey.toString()}`);
+      console.log(`   Listing: ${listingId}`);
+
+      // Request purchase transaction from backend
       const txResponse = await fetch(
         "http://localhost:8080/api/transactions/create-buy-tx",
         {
@@ -56,109 +99,146 @@ export default function QuickBuyModal({
 
       if (!txResponse.ok) {
         const errData = await txResponse.json();
-        throw new Error(errData.message || "Failed to create transaction");
+        throw new Error(
+          errData.error || errData.message || "Failed to create transaction",
+        );
       }
 
       const txData = await txResponse.json();
       if (!txData.success) {
-        throw new Error(txData.message || "Failed to create transaction");
+        throw new Error(
+          txData.error || txData.message || "Failed to create transaction",
+        );
       }
 
-      // Step 2: Deserialize transaction (has old blockhash)
+      // Deserialize transaction
       const txBuffer = Buffer.from(txData.data.transaction, "base64");
       const transaction = Transaction.from(txBuffer);
 
-      // Step 2.5: REPLACE with FRESH blockhash (critical fix!)
-      // This is done BEFORE wallet approval to keep it as fresh as possible
+      // Get fresh blockhash before signing
       const { blockhash, lastValidBlockHeight } =
-        await connection.getLatestBlockhash("confirmed");
+        await connection.getLatestBlockhash("processed");
       transaction.recentBlockhash = blockhash;
       transaction.lastValidBlockHeight = lastValidBlockHeight;
 
-      // Step 3: User signs (may take time, but blockhash replacement is ready)
+      // Ensure feePayer is set (buyer should pay)
+      if (!transaction.feePayer) {
+        transaction.feePayer = publicKey;
+      }
+
+      if (transaction.instructions.length === 0) {
+        throw new Error("Purchase transaction has no instructions");
+      }
+
+      console.log(`✅ Fresh blockhash: ${blockhash}`);
+      console.log(`   feePayer: ${transaction.feePayer?.toBase58()}`);
+      console.log(`   instructions: ${transaction.instructions.length}`);
+
+      // Sign transaction
+      console.log("📝 Waiting for wallet signature...");
       const signedTx = await signTransaction(transaction);
+      console.log("✅ Transaction signed successfully");
 
-      // Step 4: Send to blockchain immediately after signing
+      // Send to blockchain
+      const signature = await connection.sendRawTransaction(
+        signedTx.serialize(),
+        {
+          skipPreflight: true,
+          maxRetries: 5,
+          preflightCommitment: "processed",
+        },
+      );
+
+      console.log(`✅ Purchase transaction sent: ${signature}`);
+      console.log(`   Waiting for on-chain confirmation...`);
+
+      // Wait for confirmation with improved timeout handling
       try {
-        const signature = await connection.sendRawTransaction(
-          signedTx.serialize(),
-          {
-            skipPreflight: false,
-            preflightCommitment: "confirmed",
-          },
+        await connection.confirmTransaction(signature, "confirmed");
+        console.log(`✅ Purchase confirmed on-chain!`);
+      } catch (confirmError: any) {
+        console.warn(
+          `⏱️  Confirmation timeout, checking transaction status...`,
         );
 
-        // Step 5: Wait for confirmation (timeout after 30 seconds)
-        const timeout = new Promise((_, reject) =>
-          setTimeout(
-            () => reject(new Error("Transaction confirmation timeout")),
-            30000,
-          ),
-        );
+        const txStatus = await connection.getSignatureStatus(signature);
+        console.log(`Purchase transaction status:`, txStatus);
 
-        await Promise.race([
-          connection.confirmTransaction(signature, "confirmed"),
-          timeout,
-        ]);
-
-        // Step 6: Confirm with backend
-        const confirmResponse = await fetch(
-          "http://localhost:8080/api/transactions/confirm-purchase",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              listingId,
-              buyerAddress: publicKey.toString(),
-              transactionHash: signature,
-            }),
-          },
-        );
-
-        if (!confirmResponse.ok) {
-          throw new Error("Failed to confirm purchase on backend");
-        }
-
-        setError(null);
-        alert(
-          `✅ Purchase successful! Signature: ${signature.slice(0, 10)}...`,
-        );
-        setLoading(false);
-        onClose();
-        onSuccess?.();
-      } catch (sendError: any) {
-        const errorMsg = sendError.message || "";
-
-        // Check if this is a blockhash expiration error
-        const isBlockhashError =
-          errorMsg.includes("Blockhash not found") ||
-          errorMsg.includes("blockhash") ||
-          errorMsg.includes("too old");
-
-        if (isBlockhashError && retryCount < maxRetries - 1) {
-          console.log(
-            `⏱️  Blockhash expired, retrying... (${retryCount + 1}/${maxRetries - 1})`,
-          );
-          setError(
-            `⏱️  Transaction blockhash expired. Retrying... (${retryCount + 1}/${maxRetries - 1})`,
-          );
-
-          // Wait 1 second before retry
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-
-          // Retry with fresh transaction
-          return handleBuy(retryCount + 1);
-        } else if (isBlockhashError) {
+        if (
+          txStatus.value?.confirmationStatus === null ||
+          txStatus.value?.confirmationStatus === "finalized" ||
+          txStatus.value?.confirmationStatus === "confirmed"
+        ) {
+          console.log(`✅ Purchase transaction is confirmed on-chain!`);
+        } else if (txStatus.value?.err) {
           throw new Error(
-            "⏱️  Transaction kept expiring. Please wait a moment and try again.",
+            `Purchase failed on-chain: ${JSON.stringify(txStatus.value.err)}`,
           );
-        } else {
-          throw sendError;
         }
       }
-    } catch (err: any) {
-      setError(err.message || "Transaction failed");
+
+      console.log(`✅ Confirming purchase with backend...`);
+      const confirmResponse = await fetch(
+        "http://localhost:8080/api/transactions/confirm-purchase",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            listingId,
+            buyerAddress: publicKey.toString(),
+            transactionHash: signature,
+          }),
+        },
+      );
+
+      const confirmData = await confirmResponse.json();
+      if (!confirmResponse.ok || !confirmData.success) {
+        throw new Error(
+          confirmData.error ||
+            confirmData.message ||
+            "Failed to confirm purchase on backend",
+        );
+      }
+
+      setError(null);
+      alert(`✅ Purchase successful! Signature: ${signature.slice(0, 20)}...`);
       setLoading(false);
+      onClose();
+      onSuccess?.();
+    } catch (err: any) {
+      const errorMsg = err.message || "";
+
+      const isBlockhashError =
+        errorMsg.includes("Blockhash not found") ||
+        errorMsg.includes("blockhash") ||
+        errorMsg.includes("too old");
+
+      if (isBlockhashError && retryCount < maxRetries - 1) {
+        console.log(
+          `⏱️  Blockhash expired, retrying... (${retryCount + 1}/${maxRetries - 1})`,
+        );
+        setError(
+          `⏱️  Transaction blockhash expired. Retrying... (${retryCount + 1}/${maxRetries - 1})`,
+        );
+
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return handleBuy(retryCount + 1);
+      } else if (isBlockhashError) {
+        setError(
+          "⏱️ Transaction kept expiring. Please wait a moment and try again.",
+        );
+        setLoading(false);
+      } else if (
+        errorMsg.includes("confirmation timeout") ||
+        errorMsg.includes("Confirmation timeout")
+      ) {
+        console.warn(`⚠️  Confirmation timeout detected...`);
+        setError(`${errorMsg} - Purchase may still succeed, check your wallet`);
+        setLoading(false);
+      } else {
+        setError(err.message || "Purchase transaction failed");
+        setLoading(false);
+      }
     }
   };
 
@@ -167,7 +247,7 @@ export default function QuickBuyModal({
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 p-6">
-        <h2 className="text-2xl font-bold mb-4">Confirm Purchase</h2>
+        <h2 className="text-2xl font-bold mb-4">💰 Confirm Purchase</h2>
 
         <div className="space-y-4 mb-6">
           <div className="bg-gray-50 p-4 rounded">
@@ -179,6 +259,28 @@ export default function QuickBuyModal({
             <p className="text-sm text-gray-600">Price</p>
             <p className="text-2xl font-bold text-green-600">{price} SOL</p>
           </div>
+
+          {sellerAddress && (
+            <div className="bg-gray-50 p-3 rounded text-xs">
+              <p className="text-gray-600">
+                Seller:{" "}
+                <code className="break-all">
+                  {sellerAddress.slice(0, 12)}...
+                </code>
+              </p>
+            </div>
+          )}
+
+          {publicKey && (
+            <div className="bg-blue-50 p-3 rounded text-xs border border-blue-200">
+              <p className="text-blue-800">
+                ✅ Buying as:{" "}
+                <code className="break-all">
+                  {publicKey.toString().slice(0, 12)}...
+                </code>
+              </p>
+            </div>
+          )}
 
           {!publicKey && (
             <div className="bg-yellow-50 p-4 rounded border border-yellow-200">
@@ -204,11 +306,11 @@ export default function QuickBuyModal({
             Cancel
           </button>
           <button
-            onClick={handleBuy}
+            onClick={() => handleBuy()}
             disabled={loading || !publicKey}
             className="flex-1 px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold"
           >
-            {loading ? "Processing..." : "Buy Now"}
+            {loading ? "Processing..." : "Confirm Purchase"}
           </button>
         </div>
       </div>

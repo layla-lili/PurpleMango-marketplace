@@ -1,4 +1,18 @@
 import { z } from "zod";
+import { PublicKey } from "@solana/web3.js";
+
+/**
+ * Helper: Validate Solana address format
+ * Attempts to construct a PublicKey - if it fails, the address is invalid
+ */
+const isSolanaAddress = (address: string): boolean => {
+  try {
+    new PublicKey(address);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * ✅ ZODA VALIDATOR EXPLANATION
@@ -25,13 +39,15 @@ export const CreateListingSchema = z.object({
   mintAddress: z
     .string()
     .min(32, "Invalid mint address")
-    .max(44, "Invalid mint address"),
+    .max(44, "Invalid mint address")
+    .refine(isSolanaAddress, "Invalid Solana mint address format"),
 
   // seller: Wallet address of person listing the NFT (same format as mintAddress)
   seller: z
     .string()
     .min(32, "Invalid seller address")
-    .max(44, "Invalid seller address"),
+    .max(44, "Invalid seller address")
+    .refine(isSolanaAddress, "Invalid Solana seller address format"),
 
   // price: How much SOL (Solana tokens) the seller wants
   // z.number() = must be a number (not string/boolean)
@@ -53,13 +69,27 @@ export const BuyNFTSchema = z.object({
   buyer: z
     .string()
     .min(32, "Invalid buyer address")
-    .max(44, "Invalid buyer address"),
+    .max(44, "Invalid buyer address")
+    .refine(isSolanaAddress, "Invalid Solana buyer address format"),
 
   // transactionHash: The unique ID of the Solana transaction
   // After the buyer signs and sends a transaction, they submit this hash
   // We use this to verify on-chain that the transaction actually happened
   // z.string().min(1) = must be non-empty string
   transactionHash: z.string().min(1, "Transaction hash is required"),
+});
+
+/**
+ * CreateBuyTransactionSchema: Validates when buyer requests a buy transaction
+ * This creates the Solana transaction that the buyer will sign
+ */
+export const CreateBuyTransactionSchema = z.object({
+  listingId: z.string().min(1, "Listing ID is required"),
+  buyerAddress: z
+    .string()
+    .min(32, "Invalid buyer address")
+    .max(44, "Invalid buyer address")
+    .refine(isSolanaAddress, "Invalid Solana buyer address format"),
 });
 
 /**
@@ -70,3 +100,6 @@ export const BuyNFTSchema = z.object({
  */
 export type CreateListingRequest = z.infer<typeof CreateListingSchema>;
 export type BuyNFTRequest = z.infer<typeof BuyNFTSchema>;
+export type CreateBuyTransactionRequest = z.infer<
+  typeof CreateBuyTransactionSchema
+>;

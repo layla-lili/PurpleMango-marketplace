@@ -1,6 +1,11 @@
 import { Request, Response } from "express";
 import { NFTService } from "../services/nft.service";
-import { CreateNFTSchema, SubmitNFTSchema, CreateNFTRequest } from "../validators/nft.validators";
+import {
+  CreateNFTSchema,
+  SubmitNFTSchema,
+  CreateNFTRequest,
+} from "../validators/nft.validators";
+import { CreateListingSchema } from "../validators/listing.validators";
 import {
   ApiResponse,
   CreateNftRequest,
@@ -63,8 +68,6 @@ export const getNFTByMint = async (req: Request, res: Response) => {
   }
 };
 
-
-
 export const mintNFT = async (req: Request, res: Response) => {
   try {
     // ✅ Validate input with Zod
@@ -76,12 +79,17 @@ export const mintNFT = async (req: Request, res: Response) => {
       owner: data.owner,
       description: data.description,
       image: data.image,
-      attributes: data.attributes && typeof data.attributes === 'object' && !Array.isArray(data.attributes)
-        ? Object.entries(data.attributes).map(([trait_type, value]) => ({
-            trait_type,
-            value: String(value),
-          }))
-        : data.attributes as { trait_type: string; value: string; }[] | undefined,
+      attributes:
+        data.attributes &&
+        typeof data.attributes === "object" &&
+        !Array.isArray(data.attributes)
+          ? Object.entries(data.attributes).map(([trait_type, value]) => ({
+              trait_type,
+              value: String(value),
+            }))
+          : (data.attributes as
+              | { trait_type: string; value: string }[]
+              | undefined),
     };
 
     const result = await nftService.createOnChainNFT(transformedData);
@@ -142,14 +150,8 @@ export const submitNFT = async (req: Request, res: Response) => {
 
 export const createListing = async (req: Request, res: Response) => {
   try {
-    const { mintAddress, seller, price }: CreateListingRequest = req.body;
-
-    if (!mintAddress || !seller || price === undefined) {
-      return res.status(400).json({
-        success: false,
-        error: "Missing required fields: mintAddress, seller, price",
-      });
-    }
+    // ✅ Validate input with Zod
+    const { mintAddress, seller, price } = CreateListingSchema.parse(req.body);
 
     const listing = await nftService.createListing(mintAddress, seller, price);
 
@@ -159,6 +161,15 @@ export const createListing = async (req: Request, res: Response) => {
       data: listing,
     });
   } catch (error: any) {
+    // ✅ Handle Zod validation errors
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({
+        success: false,
+        error: "Validation failed",
+        details: error.issues,
+      });
+    }
+
     res.status(400).json({
       success: false,
       error: error.message || "Failed to create listing",

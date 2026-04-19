@@ -15,6 +15,7 @@ interface NFT {
     id: string;
     price: number;
     isActive: boolean;
+    seller?: string;
   };
 }
 
@@ -43,9 +44,10 @@ export default function ExplorePage() {
       const nftList = nftData?.data?.nfts || [];
       const pages = nftData?.data?.pages || 1;
 
-      // Fetch listings to get prices
+      // Fetch ALL listings (no pagination) to ensure we get all active listings
+      // even if NFTs are paginated
       const listingsResponse = await fetch(
-        "http://localhost:8080/api/listings",
+        "http://localhost:8080/api/listings?limit=1000",
       );
       const listingsData = await listingsResponse.json();
       const listings = listingsData?.data?.listings || [];

@@ -192,8 +192,8 @@ export default function NFTDetailPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            nftMintAddress: mintAddress,
-            sellerAddress: publicKey.toString(),
+            mintAddress: mintAddress,
+            seller: publicKey.toString(),
             price: parseFloat(listingPrice),
           }),
         },
@@ -202,7 +202,8 @@ export default function NFTDetailPage() {
       const data = await response.json();
 
       if (!data.success) {
-        throw new Error(data.message || "Failed to list NFT");
+        const errorMsg = data.message || data.error || "Failed to list NFT";
+        throw new Error(errorMsg);
       }
 
       setListingPrice("");

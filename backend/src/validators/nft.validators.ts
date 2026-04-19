@@ -1,4 +1,18 @@
 import { z } from "zod";
+import { PublicKey } from "@solana/web3.js";
+
+/**
+ * Helper: Validate Solana address format
+ * Attempts to construct a PublicKey - if it fails, the address is invalid
+ */
+const isSolanaAddress = (address: string): boolean => {
+  try {
+    new PublicKey(address);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // Schemas for validation
 export const CreateNFTSchema = z.object({
@@ -13,7 +27,8 @@ export const CreateNFTSchema = z.object({
   owner: z
     .string()
     .min(32, "Invalid owner address")
-    .max(44, "Invalid owner address"),
+    .max(44, "Invalid owner address")
+    .refine(isSolanaAddress, "Invalid Solana address format"),
   image: z.string().url("Invalid image URL").optional(),
   attributes: z.record(z.string(), z.any()).optional(),
 });
@@ -22,7 +37,8 @@ export const SubmitNFTSchema = z.object({
   mintAddress: z
     .string()
     .min(32, "Invalid mint address")
-    .max(44, "Invalid mint address"),
+    .max(44, "Invalid mint address")
+    .refine(isSolanaAddress, "Invalid Solana mint address format"),
 });
 
 export type CreateNFTRequest = z.infer<typeof CreateNFTSchema>;

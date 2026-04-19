@@ -1,7 +1,11 @@
 import { Request, Response } from "express";
 import { TransactionService } from "../services/transaction.service";
 
-import { BuyNFTSchema } from "../validators/listing.validators";
+import {
+  BuyNFTSchema,
+  CreateListingSchema,
+  CreateBuyTransactionSchema,
+} from "../validators/listing.validators";
 import { z } from "zod";
 
 const transactionService = new TransactionService();
@@ -40,14 +44,9 @@ export const completePurchase = async (req: Request, res: Response) => {
 
 export const createBuyTransaction = async (req: Request, res: Response) => {
   try {
-    const { listingId, buyerAddress } = req.body;
-
-    if (!listingId || !buyerAddress) {
-      return res.status(400).json({
-        success: false,
-        message: "Missing required fields: listingId, buyerAddress",
-      });
-    }
+    const { listingId, buyerAddress } = CreateBuyTransactionSchema.parse(
+      req.body,
+    );
 
     const result = await transactionService.createBuyTransaction(
       listingId,
@@ -59,6 +58,13 @@ export const createBuyTransaction = async (req: Request, res: Response) => {
       data: result,
     });
   } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({
+        success: false,
+        error: "Validation failed",
+        details: error.issues,
+      });
+    }
     console.error("Error creating buy transaction:", error);
     res.status(400).json({
       success: false,
@@ -67,21 +73,46 @@ export const createBuyTransaction = async (req: Request, res: Response) => {
   }
 };
 
-export const createListTransaction = async (req: Request, res: Response) => {
+export const createSellerApprovalTx = async (req: Request, res: Response) => {
   try {
-    const { nftMintAddress, sellerAddress, price } = req.body;
+    const { mintAddress, sellerAddress, buyerAddress } = req.body;
 
-    if (!nftMintAddress || !sellerAddress || !price) {
+    if (!mintAddress || !sellerAddress || !buyerAddress) {
       return res.status(400).json({
         success: false,
         message:
-          "Missing required fields: nftMintAddress, sellerAddress, price",
+          "Missing required fields: mintAddress, sellerAddress, buyerAddress",
       });
     }
 
-    const result = await transactionService.createListTransaction(
-      nftMintAddress,
+    const result = await transactionService.createSellerApprovalTx(
+      mintAddress,
       sellerAddress,
+      buyerAddress,
+    );
+
+    res.json({
+      success: true,
+      message:
+        "Seller approval transaction created. Sign and send this to approve the transfer.",
+      data: result,
+    });
+  } catch (error: any) {
+    console.error("Error creating seller approval transaction:", error);
+    res.status(400).json({
+      success: false,
+      message: error.message || "Failed to create seller approval transaction",
+    });
+  }
+};
+
+export const createListTransaction = async (req: Request, res: Response) => {
+  try {
+    const { mintAddress, seller, price } = CreateListingSchema.parse(req.body);
+
+    const result = await transactionService.createListTransaction(
+      mintAddress,
+      seller,
       price,
     );
 
@@ -90,9 +121,21 @@ export const createListTransaction = async (req: Request, res: Response) => {
       data: result,
     });
   } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      const formattedErrors = error.issues
+        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+        .join("; ");
+      return res.status(400).json({
+        success: false,
+        error: "Validation failed",
+        message: formattedErrors,
+        details: error.issues,
+      });
+    }
     console.error("Error creating list transaction:", error);
     res.status(400).json({
       success: false,
+      error: error.message || "Failed to list NFT",
       message: error.message || "Failed to list NFT",
     });
   }
@@ -154,40 +197,6 @@ export const cancelListing = async (req: Request, res: Response) => {
     res.status(400).json({
       success: false,
       message: error.message || "Failed to cancel listing",
-    });
-  }
-};
-
-export const createApprovalTransaction = async (
-  req: Request,
-  res: Response,
-) => {
-  try {
-    const { nftMintAddress, sellerAddress, buyerAddress } = req.body;
-
-    if (!nftMintAddress || !sellerAddress || !buyerAddress) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Missing required fields: nftMintAddress, sellerAddress, buyerAddress",
-      });
-    }
-
-    const result = await transactionService.createApprovalTransaction(
-      nftMintAddress,
-      sellerAddress,
-      buyerAddress,
-    );
-
-    res.json({
-      success: true,
-      data: result,
-    });
-  } catch (error: any) {
-    console.error("Error creating approval transaction:", error);
-    res.status(400).json({
-      success: false,
-      message: error.message || "Failed to create approval transaction",
     });
   }
 };

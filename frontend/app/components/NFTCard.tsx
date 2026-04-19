@@ -4,6 +4,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
+import { useWallet } from "@solana/wallet-adapter-react";
 import QuickBuyModal from "./QuickBuyModal";
 
 interface NFTCardProps {
@@ -15,6 +16,7 @@ interface NFTCardProps {
     id: string;
     price: number;
     isActive: boolean;
+    seller?: string;
   };
   onBuySuccess?: () => void;
 }
@@ -27,6 +29,7 @@ export default function NFTCard({
   listing,
   onBuySuccess,
 }: NFTCardProps) {
+  const { publicKey } = useWallet();
   const [showBuyModal, setShowBuyModal] = useState(false);
 
   const handleQuickBuyClick = (e: React.MouseEvent) => {
@@ -35,6 +38,10 @@ export default function NFTCard({
       setShowBuyModal(true);
     }
   };
+
+  // Check if current user is the seller
+  const isOwner =
+    publicKey && listing?.seller && publicKey.toString() === listing.seller;
 
   return (
     <>
@@ -83,12 +90,27 @@ export default function NFTCard({
                     {listing.price} SOL
                   </span>
                 </div>
-                <button
-                  onClick={handleQuickBuyClick}
-                  className="w-full bg-green-600 text-white py-2 rounded hover:bg-green-700 transition text-sm font-semibold"
-                >
-                  Buy Now
-                </button>
+
+                {isOwner ? (
+                  <div className="space-y-2">
+                    <div className="text-center bg-blue-100 text-blue-800 py-2 rounded text-xs font-semibold">
+                      ✅ Your Listing
+                    </div>
+                    <button
+                      disabled
+                      className="w-full bg-gray-400 text-white py-2 rounded cursor-not-allowed text-sm font-semibold"
+                    >
+                      Unlist (Coming Soon)
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={handleQuickBuyClick}
+                    className="w-full bg-green-600 text-white py-2 rounded hover:bg-green-700 transition text-sm font-semibold"
+                  >
+                    Buy Now
+                  </button>
+                )}
               </div>
             ) : (
               <div className="text-center mt-4 pt-4 border-t text-gray-500 text-sm">
@@ -99,7 +121,7 @@ export default function NFTCard({
         </div>
       </Link>
 
-      {listing?.isActive && (
+      {listing?.isActive && !isOwner && (
         <QuickBuyModal
           isOpen={showBuyModal}
           onClose={() => setShowBuyModal(false)}
