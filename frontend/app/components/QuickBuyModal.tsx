@@ -255,9 +255,9 @@ export default function QuickBuyModal({
             <p className="font-semibold">{nftName}</p>
           </div>
 
-          <div className="bg-green-50 p-4 rounded border-2 border-green-200">
+          <div className="bg-amber-50 p-4 rounded border-2 border-amber-300">
             <p className="text-sm text-gray-600">Price</p>
-            <p className="text-2xl font-bold text-green-600">{price} SOL</p>
+            <p className="text-2xl font-bold text-amber-700">◎ {price}</p>
           </div>
 
           {sellerAddress && (

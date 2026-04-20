@@ -4,6 +4,7 @@ export interface CreateNftRequest {
   description?: string;
   image?: string;
   owner: string;
+  collection?: string;
   attributes?: Array<{
     trait_type: string;
     value: string;

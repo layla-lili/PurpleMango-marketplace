@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
+    unoptimized: true, // Disable image optimization for development
     remotePatterns: [
       // NFT Storage
       {
@@ -26,7 +27,7 @@ const nextConfig = {
       },
       {
         protocol: "https",
-        hostname: "**.unsplash.com",
+        hostname: "images.unsplash.com",
       },
       {
         protocol: "https",

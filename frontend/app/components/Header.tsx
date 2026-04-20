@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useConnection } from "@solana/wallet-adapter-react";
 import { useEffect, useState } from "react";
+import BulkMintModal from "./BulkMintModal";
 
 // Import WalletMultiButton dynamically (client-side only)
 const WalletMultiButton = dynamic(
@@ -20,6 +21,7 @@ export default function Header() {
   const { connection } = useConnection();
   const [balance, setBalance] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [bulkMintOpen, setBulkMintOpen] = useState(false);
 
   useEffect(() => {
     if (!publicKey) {
@@ -70,56 +72,84 @@ export default function Header() {
   }, [publicKey, connection]);
 
   return (
-    <header className="bg-gray-900 text-white shadow-lg">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
-          {/* Logo/Brand */}
-          <div className="flex items-center">
-            <Link
-              href="/"
-              className="text-2xl font-bold bg-gradient-to-r from-purple-400 to-pink-600 bg-clip-text text-transparent"
-            >
-              NFT Marketplace
-            </Link>
-          </div>
-
-          {/* Navigation */}
-          <nav className="hidden md:flex space-x-8">
-            <Link href="/explore" className="hover:text-purple-400 transition">
-              Explore
-            </Link>
-            <Link href="/mint" className="hover:text-purple-400 transition">
-              Mint
-            </Link>
-            <Link href="/submit" className="hover:text-purple-400 transition">
-              Submit NFT
-            </Link>
-            {publicKey && (
+    <>
+      <header className="bg-gradient-to-r from-amber-600 to-orange-500 text-white shadow-xl sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between items-center h-16">
+            {/* Logo/Brand */}
+            <div className="flex items-center gap-2">
               <Link
-                href="/portfolio"
-                className="hover:text-purple-400 transition"
+                href="/"
+                className="text-2xl font-bold text-white hover:text-amber-50 transition group flex items-center gap-2"
               >
-                Portfolio
+                🌍 NFT Experiences
               </Link>
-            )}
-          </nav>
+            </div>
 
-          {/* Wallet Connect Button & Balance */}
-          <div className="flex items-center gap-4">
-            {publicKey && balance !== null && (
-              <div className="text-sm text-gray-300">
-                <span className="text-purple-400 font-semibold">
-                  {balance.toFixed(3)} SOL
-                </span>
-              </div>
-            )}
-            {publicKey && balance === null && loading && (
-              <div className="text-sm text-gray-400">Loading...</div>
-            )}
-            <WalletMultiButton className="!bg-purple-600 hover:!bg-purple-700" />
+            {/* Navigation */}
+            <nav className="hidden md:flex space-x-6 text-white/90">
+              <Link
+                href="/explore"
+                className="hover:text-white font-medium transition card-hover"
+              >
+                🔍 Explore
+              </Link>
+              <Link
+                href="/mint"
+                className="hover:text-white font-medium transition card-hover"
+              >
+                ✨ Create
+              </Link>
+              <Link
+                href="/submit"
+                className="hover:text-white font-medium transition card-hover"
+              >
+                📤 Submit
+              </Link>
+              {publicKey && (
+                <Link
+                  href="/portfolio"
+                  className="hover:text-white font-medium transition card-hover"
+                >
+                  👛 Portfolio
+                </Link>
+              )}
+            </nav>
+
+            {/* Wallet Connect Button & Balance & Admin */}
+            <div className="flex items-center gap-4">
+              {publicKey && balance !== null && (
+                <div className="text-sm font-semibold bg-white/20 px-3 py-1 rounded-full">
+                  <span className="text-white">
+                    💰 {balance.toFixed(3)} SOL
+                  </span>
+                </div>
+              )}
+              {publicKey && balance === null && loading && (
+                <div className="text-sm text-white/70 animate-pulse">
+                  Loading...
+                </div>
+              )}
+
+              {/* Bulk Mint Button (Admin) */}
+              <button
+                onClick={() => setBulkMintOpen(true)}
+                className="hidden md:flex text-sm px-3 py-1 rounded-full bg-white/20 hover:bg-white/30 text-white font-medium transition"
+                title="Bulk mint seeded NFTs"
+              >
+                ⚙️ Bulk Mint
+              </button>
+
+              <WalletMultiButton className="!bg-white !text-amber-600 hover:!bg-amber-50 !font-bold" />
+            </div>
           </div>
         </div>
-      </div>
-    </header>
+      </header>
+
+      <BulkMintModal
+        isOpen={bulkMintOpen}
+        onClose={() => setBulkMintOpen(false)}
+      />
+    </>
   );
 }

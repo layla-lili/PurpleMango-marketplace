@@ -23,6 +23,8 @@ export default function PortfolioPage() {
   const { publicKey } = useWallet();
   const [nfts, setNfts] = useState<PortfolioNFT[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     if (publicKey) {
@@ -108,6 +110,48 @@ export default function PortfolioPage() {
     }
   };
 
+  const handleDeleteNFT = async (nft: PortfolioNFT) => {
+    // Check if NFT is listed
+    if (nft.isListed) {
+      setDeleteError(
+        "Cannot delete NFT with active listing. Cancel the listing first.",
+      );
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${nft.name}" (${nft.mintAddress})?\n\nThis cannot be undone.`,
+    );
+
+    if (!confirmed) return;
+
+    setDeleting(nft.mintAddress);
+    setDeleteError(null);
+
+    try {
+      const response = await fetch(
+        `http://localhost:8080/api/nfts/${nft.mintAddress}`,
+        {
+          method: "DELETE",
+        },
+      );
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to delete NFT");
+      }
+
+      // Remove from state
+      setNfts(nfts.filter((n) => n.id !== nft.id));
+      alert(`✅ NFT "${nft.name}" deleted successfully`);
+    } catch (error: any) {
+      setDeleteError(error.message || "Failed to delete NFT");
+      console.error("Error deleting NFT:", error);
+    } finally {
+      setDeleting(null);
+    }
+  };
+
   if (!publicKey) {
     return (
       <div className="min-h-screen bg-gray-50">
@@ -165,6 +209,13 @@ export default function PortfolioPage() {
           </div>
         )}
 
+        {/* Delete Error */}
+        {deleteError && (
+          <div className="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+            ❌ {deleteError}
+          </div>
+        )}
+
         {/* Portfolio Grid */}
         {!loading && nfts.length > 0 && (
           <>
@@ -194,11 +245,27 @@ export default function PortfolioPage() {
                     listing={nft.listing}
                     onBuySuccess={() => fetchPortfolio()}
                   />
-                  {nft.isListed && (
-                    <div className="absolute top-2 right-2 bg-green-500 text-white px-3 py-1 rounded-full text-sm font-semibold">
-                      Listed
-                    </div>
-                  )}
+                  <div className="absolute top-2 right-2 flex gap-2">
+                    {nft.isListed && (
+                      <div className="bg-green-500 text-white px-3 py-1 rounded-full text-sm font-semibold">
+                        Listed
+                      </div>
+                    )}
+                    <button
+                      onClick={() => handleDeleteNFT(nft)}
+                      disabled={deleting === nft.mintAddress || nft.isListed}
+                      title={
+                        nft.isListed
+                          ? "Cancel listing first to delete"
+                          : "Delete NFT"
+                      }
+                      className="bg-red-500 hover:bg-red-600 disabled:bg-gray-400 text-white px-3 py-1 rounded-full text-sm font-semibold transition"
+                    >
+                      {deleting === nft.mintAddress
+                        ? "🗑️ Deleting..."
+                        : "🗑️ Delete"}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

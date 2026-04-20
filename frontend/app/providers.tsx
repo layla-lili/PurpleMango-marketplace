@@ -17,9 +17,11 @@ import { clusterApiUrl } from "@solana/web3.js";
 import { useMemo } from "react";
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  // Use localhost for local development
-  const network = WalletAdapterNetwork.Devnet;
-  const endpoint = useMemo(() => clusterApiUrl(network), [network]);
+  // Connect to localhost for local development
+  const endpoint = useMemo(() => {
+    // Always use localhost for now (running localnet)
+    return "http://localhost:8899";
+  }, []);
 
   // Configure wallets with proper keys
   const wallets = useMemo(

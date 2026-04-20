@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import NFTCard from "@/components/NFTCard";
+import NFTCarousel from "@/components/NFTCarousel";
 import Link from "next/link";
 
 interface NFT {
@@ -14,6 +15,7 @@ interface NFT {
   description?: string;
   owner?: string;
   isTemporary?: boolean;
+  collection?: string;
 }
 
 interface Listing {
@@ -44,10 +46,10 @@ export default function Home() {
       const nftsData = await nftsRes.json();
       const nfts: NFT[] = nftsData?.data?.nfts || [];
 
-      // Get unique NFTs and limit to 3
+      // Get unique NFTs
       const uniqueNfts = Array.from(
         new Map(nfts.map((nft) => [nft.id, nft])).values(),
-      ).slice(0, 3);
+      );
 
       setFeaturedNfts(uniqueNfts);
     } catch (error) {
@@ -58,162 +60,173 @@ export default function Home() {
     }
   };
 
+  const carouselNfts = featuredNfts.slice(0, 6);
+  const gridNfts = featuredNfts.slice(0, 3);
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-900 via-gray-800 to-gray-50">
+    <div className="min-h-screen gradient-travel">
       <Header />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
         {/* Hero Section */}
-        <div className="text-center mb-20">
-          <h1 className="text-6xl md:text-7xl font-black text-white mb-4 leading-tight">
-            NFT{" "}
-            <span className="bg-gradient-to-r from-purple-400 to-pink-600 bg-clip-text text-transparent">
-              Marketplace
+        <div className="text-center mb-24 animate-slide-down">
+          <div className="inline-block px-4 py-2 bg-amber-200 text-amber-900 rounded-full text-sm font-semibold mb-4">
+            🌍 Travel • 🍽️ Kitchen • 🎵 Lifestyle
+          </div>
+          <h1 className="text-6xl md:text-7xl font-black mb-6 leading-tight">
+            <span className="text-amber-900">Curated</span>{" "}
+            <span className="gradient-accent bg-clip-text text-transparent">
+              Digital Experiences
             </span>
           </h1>
-          <p className="text-xl md:text-2xl text-gray-300 mb-8 max-w-3xl mx-auto">
-            Discover, collect, and trade unique digital assets on Solana. Buy
-            and sell NFTs with confidence.
+          <p className="text-xl md:text-2xl text-amber-800 mb-8 max-w-3xl mx-auto">
+            Explore NFTs curated for travelers, food enthusiasts, and lifestyle
+            collectors. Discover unique digital assets that celebrate culture,
+            cuisine, and creativity.
           </p>
 
           <div className="flex gap-4 justify-center flex-wrap">
             <Link
               href="/explore"
-              className="bg-purple-600 hover:bg-purple-700 text-white px-8 py-4 rounded-lg font-semibold text-lg transition transform hover:scale-105"
+              className="gradient-accent text-white px-8 py-4 rounded-xl font-semibold text-lg shadow-lg hover:shadow-xl active:scale-95 card-hover"
             >
-              Browse NFTs
+              🔍 Explore Collection
             </Link>
             <Link
               href="/mint"
-              className="bg-white/20 hover:bg-white/30 text-white px-8 py-4 rounded-lg font-semibold text-lg transition border border-white/30"
+              className="bg-white text-amber-900 px-8 py-4 rounded-xl font-semibold text-lg shadow-lg hover:shadow-xl active:scale-95 border-2 border-amber-200 card-hover"
             >
-              Create NFT
+              ✨ Create NFT
             </Link>
           </div>
         </div>
 
-        {/* Featured/Available Section */}
-        <div className="mb-20">
+        {/* Carousel Section */}
+        {!loading && carouselNfts.length > 0 && (
+          <div
+            className="mb-24 animate-scale-in"
+            style={{ animationDelay: "0.2s" }}
+          >
+            <div className="mb-8">
+              <h2 className="text-4xl font-bold text-amber-900 mb-2">
+                Featured Collection
+              </h2>
+              <p className="text-amber-700">
+                Handpicked NFTs celebrating travel, cuisine, and lifestyle
+              </p>
+            </div>
+            <NFTCarousel nfts={carouselNfts} />
+          </div>
+        )}
+
+        {/* Grid Section */}
+        <div
+          className="mb-24 animate-scale-in"
+          style={{ animationDelay: "0.3s" }}
+        >
           <div className="flex items-center justify-between mb-8">
             <div>
-              <h2 className="text-4xl font-bold text-white mb-2">
-                Featured NFTs
+              <h2 className="text-4xl font-bold text-amber-900 mb-2">
+                Latest Discoveries
               </h2>
-              <p className="text-gray-400">
-                Discover amazing digital assets available now
+              <p className="text-amber-700">
+                Fresh additions to our marketplace
               </p>
             </div>
             <Link
               href="/explore"
-              className="text-purple-400 hover:text-purple-300 font-semibold text-lg"
+              className="text-amber-600 hover:text-amber-700 font-semibold text-lg card-hover"
             >
-              View All →
+              Explore All →
             </Link>
           </div>
 
           {loading ? (
-            <div className="text-center py-12">
-              <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
-              <p className="mt-4 text-gray-400">Loading featured NFTs...</p>
+            <div className="text-center py-20">
+              <div className="inline-block animate-spin rounded-full h-16 w-16 border-4 border-amber-200 border-t-amber-600"></div>
+              <p className="mt-6 text-amber-700 font-semibold">
+                Discovering amazing NFTs...
+              </p>
             </div>
-          ) : featuredNfts.length > 0 ? (
+          ) : gridNfts.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {featuredNfts.map((nft) => (
-                <NFTCard
+              {gridNfts.map((nft, idx) => (
+                <div
                   key={nft.id}
-                  id={nft.id}
-                  mintAddress={nft.mintAddress}
-                  name={nft.name}
-                  image={nft.image}
-                />
+                  style={{ animationDelay: `${idx * 0.1}s` }}
+                  className="animate-slide-up"
+                >
+                  <NFTCard
+                    id={nft.id}
+                    mintAddress={nft.mintAddress}
+                    name={nft.name}
+                    image={nft.image}
+                  />
+                </div>
               ))}
             </div>
           ) : (
-            <div className="bg-white/5 border border-white/10 rounded-lg p-12 text-center">
-              <p className="text-gray-300 text-lg mb-4">
+            <div className="bg-white rounded-2xl border-2 border-amber-200 p-16 text-center shadow-lg">
+              <p className="text-amber-900 text-lg mb-4 font-semibold">
                 No NFTs available yet
               </p>
               <Link
                 href="/submit"
-                className="text-purple-400 hover:text-purple-300 font-semibold"
+                className="inline-block gradient-accent text-white px-6 py-3 rounded-lg font-semibold hover:shadow-lg card-hover"
               >
-                Be the first to submit an NFT →
+                Be the first to submit →
               </Link>
             </div>
           )}
         </div>
 
         {/* Stats Section */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-20 bg-white/5 rounded-xl p-8 border border-white/10">
-          <div className="text-center">
-            <div className="text-4xl font-bold text-purple-400 mb-2">100+</div>
-            <p className="text-gray-400 font-semibold">NFTs Available</p>
-          </div>
-          <div className="text-center">
-            <div className="text-4xl font-bold text-purple-400 mb-2">
-              Instant
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-24">
+          {[
+            {
+              icon: "🎨",
+              number: "21+",
+              label: "NFTs Available",
+              color: "amber",
+            },
+            { icon: "🌟", number: "5", label: "Collections", color: "orange" },
+            { icon: "🤝", number: "2", label: "Test Wallets", color: "yellow" },
+          ].map((stat, idx) => (
+            <div
+              key={idx}
+              style={{ animationDelay: `${idx * 0.15}s` }}
+              className="bg-white rounded-2xl p-8 text-center shadow-lg card-hover border-2 border-amber-100 animate-slide-up"
+            >
+              <div className="text-5xl mb-3">{stat.icon}</div>
+              <div className="text-4xl font-bold text-amber-900 mb-2">
+                {stat.number}
+              </div>
+              <p className="text-amber-700 font-semibold">{stat.label}</p>
             </div>
-            <p className="text-gray-400 font-semibold">Transactions</p>
-          </div>
-          <div className="text-center">
-            <div className="text-4xl font-bold text-purple-400 mb-2">
-              Low Fees
-            </div>
-            <p className="text-gray-400 font-semibold">On Solana</p>
-          </div>
-        </div>
-
-        {/* Features Section */}
-        <div className="mb-20">
-          <h2 className="text-4xl font-bold text-center text-white mb-12">
-            Why Choose Our Marketplace?
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="bg-white/5 border border-white/10 rounded-lg p-8 hover:border-purple-500/50 transition">
-              <div className="text-4xl mb-4">🔐</div>
-              <h3 className="text-xl font-bold text-white mb-3">Secure</h3>
-              <p className="text-gray-400">
-                Built on Solana blockchain for secure and transparent
-                transactions
-              </p>
-            </div>
-            <div className="bg-white/5 border border-white/10 rounded-lg p-8 hover:border-purple-500/50 transition">
-              <div className="text-4xl mb-4">⚡</div>
-              <h3 className="text-xl font-bold text-white mb-3">Fast</h3>
-              <p className="text-gray-400">
-                Rapid finality with minimal fees on the Solana network
-              </p>
-            </div>
-            <div className="bg-white/5 border border-white/10 rounded-lg p-8 hover:border-purple-500/50 transition">
-              <div className="text-4xl mb-4">🎨</div>
-              <h3 className="text-xl font-bold text-white mb-3">Create</h3>
-              <p className="text-gray-400">
-                Easily mint and list your own NFTs on our platform
-              </p>
-            </div>
-          </div>
+          ))}
         </div>
 
         {/* CTA Section */}
-        <div className="bg-gradient-to-r from-purple-600 to-pink-600 rounded-2xl shadow-2xl p-12 text-center">
-          <h2 className="text-3xl font-bold text-white mb-4">
-            Ready to get started?
+        <div className="gradient-accent rounded-3xl p-12 md:p-16 text-center text-white shadow-2xl animate-pulse-glow">
+          <h2 className="text-4xl md:text-5xl font-bold mb-4">
+            Ready to Explore?
           </h2>
-          <p className="text-white/90 mb-8 max-w-2xl mx-auto">
-            Connect your wallet, explore amazing NFTs, and start trading today
+          <p className="text-lg text-white/90 mb-8 max-w-2xl mx-auto">
+            Discover unique digital experiences celebrating travel, cuisine, and
+            lifestyle. Buy, sell, and collect NFTs on Solana.
           </p>
           <div className="flex gap-4 justify-center flex-wrap">
             <Link
               href="/explore"
-              className="bg-white text-purple-600 px-8 py-3 rounded-lg font-semibold hover:bg-gray-100 transition"
+              className="bg-white text-amber-900 px-8 py-4 rounded-xl font-bold text-lg hover:bg-amber-50 active:scale-95 shadow-lg card-hover"
             >
-              Explore Now
+              Start Exploring
             </Link>
             <Link
               href="/mint"
-              className="border-2 border-white text-white px-8 py-3 rounded-lg font-semibold hover:bg-white/10 transition"
+              className="bg-white/20 text-white px-8 py-4 rounded-xl font-bold text-lg border-2 border-white hover:bg-white/30 active:scale-95 card-hover"
             >
-              Create NFT
+              Create Your NFT
             </Link>
           </div>
         </div>

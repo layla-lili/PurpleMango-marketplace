@@ -29,7 +29,18 @@ export const CreateNFTSchema = z.object({
     .min(32, "Invalid owner address")
     .max(44, "Invalid owner address")
     .refine(isSolanaAddress, "Invalid Solana address format"),
-  image: z.string().url("Invalid image URL").optional(),
+  image: z
+    .string()
+    .url("Image must be a valid URL (e.g., https://example.com/image.png)")
+    .refine((url) => {
+      // Ensure URL has proper protocol
+      return url.startsWith("https://") || url.startsWith("http://");
+    }, "Image URL must start with http:// or https://")
+    .optional(),
+  collection: z
+    .enum(["general", "tea_art", "gaming", "music", "art", "other"])
+    .default("general")
+    .optional(),
   attributes: z.record(z.string(), z.any()).optional(),
 });
 

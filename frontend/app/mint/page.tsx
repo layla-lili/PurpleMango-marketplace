@@ -1,10 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useWallet } from "@solana/wallet-adapter-react";
 import Header from "@/components/Header";
 import Image from "next/image";
+import {
+  getPresetsForCollection,
+  AttributePreset,
+} from "@/utils/attributePresets";
 
 interface Attribute {
   trait_type: string;
@@ -19,6 +23,7 @@ export default function MintPage() {
     name: "",
     description: "",
     imageUrl: "",
+    collection: "general",
   });
   const [attributes, setAttributes] = useState<Attribute[]>([]);
   const [attributeInput, setAttributeInput] = useState({
@@ -30,8 +35,16 @@ export default function MintPage() {
   const [imageLoadError, setImageLoadError] = useState(false);
   const [error, setError] = useState("");
 
+  // Get suggested attributes based on collection
+  const suggestedAttributes = useMemo(
+    () => getPresetsForCollection(formData.collection),
+    [formData.collection],
+  );
+
   const handleInputChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+    e: React.ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >,
   ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -53,6 +66,17 @@ export default function MintPage() {
     if (attributeInput.trait_type.trim() && attributeInput.value.trim()) {
       setAttributes([...attributes, { ...attributeInput }]);
       setAttributeInput({ trait_type: "", value: "" });
+    }
+  };
+
+  const addSuggestedAttribute = (trait_type: string, value: string) => {
+    const newAttribute = { trait_type, value };
+    // Check if this exact attribute already exists
+    const exists = attributes.some(
+      (attr) => attr.trait_type === trait_type && attr.value === value,
+    );
+    if (!exists) {
+      setAttributes([...attributes, newAttribute]);
     }
   };
 
@@ -96,6 +120,7 @@ export default function MintPage() {
           description: formData.description,
           image: formData.imageUrl || null,
           owner: publicKey.toString(),
+          collection: formData.collection,
           attributes:
             Object.keys(attributesRecord).length > 0
               ? attributesRecord
@@ -116,12 +141,24 @@ export default function MintPage() {
           name: "",
           description: "",
           imageUrl: "",
+          collection: "general",
         });
         setAttributes([]);
         setPreview(null);
         router.push("/explore");
       } else {
-        setError(data.error || "Failed to mint NFT");
+        // Show detailed validation errors if available
+        if (data.details && Array.isArray(data.details)) {
+          const errorMessages = data.details
+            .map((issue: any) => {
+              const field = issue.path?.join(".") || "unknown";
+              return `${field}: ${issue.message}`;
+            })
+            .join("\n");
+          setError(`Validation Issues:\n${errorMessages}`);
+        } else {
+          setError(data.error || "Failed to mint NFT");
+        }
       }
     } catch (err) {
       setError("Error minting NFT. Make sure the backend is running.");
@@ -216,6 +253,80 @@ export default function MintPage() {
                   </p>
                 </div>
 
+                {/* Collection */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Collection / Category
+                  </label>
+                  <select
+                    name="collection"
+                    value={formData.collection}
+                    onChange={handleInputChange}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  >
+                    <option value="general">General Art</option>
+                    <option value="tea_art">Tea Art</option>
+                    <option value="gaming">Gaming Assets</option>
+                    <option value="music">Music</option>
+                    <option value="art">Digital Art</option>
+                    <option value="other">Other</option>
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Choose a category for better organization and filtering
+                  </p>
+                </div>
+
+                {/* Suggested Attributes Section */}
+                {suggestedAttributes.length > 0 && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-3">
+                      💡 Suggested Attributes for {formData.collection}
+                    </label>
+                    <div className="space-y-3">
+                      {suggestedAttributes.map(
+                        (preset: AttributePreset, idx: number) => (
+                          <div
+                            key={idx}
+                            className="p-3 bg-blue-50 border border-blue-200 rounded-lg"
+                          >
+                            <div className="flex items-start justify-between mb-2">
+                              <div>
+                                <p className="text-sm font-semibold text-blue-900">
+                                  {preset.trait_type}
+                                </p>
+                                {preset.description && (
+                                  <p className="text-xs text-blue-700">
+                                    {preset.description}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {preset.suggestedValues.map(
+                                (value: string, vIdx: number) => (
+                                  <button
+                                    key={vIdx}
+                                    type="button"
+                                    onClick={() =>
+                                      addSuggestedAttribute(
+                                        preset.trait_type,
+                                        value,
+                                      )
+                                    }
+                                    className="px-3 py-1 text-xs bg-white border border-blue-300 text-blue-700 rounded hover:bg-blue-100 transition"
+                                  >
+                                    + {value}
+                                  </button>
+                                ),
+                              )}
+                            </div>
+                          </div>
+                        ),
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Attributes */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-3">
@@ -250,8 +361,11 @@ export default function MintPage() {
                     </div>
                   )}
 
-                  {/* Add Attribute Form */}
+                  {/* Add Custom Attribute Form */}
                   <div className="space-y-2 border-t pt-3">
+                    <p className="text-xs text-gray-600 font-semibold">
+                      Or add custom attributes
+                    </p>
                     <div>
                       <label className="block text-xs font-medium text-gray-600 mb-1">
                         Trait Type (e.g., Rarity, Level, Class)
@@ -306,7 +420,7 @@ export default function MintPage() {
                       }
                       className="w-full px-3 py-2 border border-purple-600 text-purple-600 rounded-lg text-sm font-semibold hover:bg-purple-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
                     >
-                      + Add Attribute
+                      + Add Custom Attribute
                     </button>
                   </div>
 
@@ -319,7 +433,8 @@ export default function MintPage() {
 
                 {/* Error */}
                 {error && (
-                  <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+                  <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg whitespace-pre-wrap text-sm">
+                    <span className="font-semibold">❌ </span>
                     {error}
                   </div>
                 )}

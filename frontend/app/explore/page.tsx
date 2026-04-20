@@ -19,23 +19,56 @@ interface NFT {
   };
 }
 
+const COLLECTIONS = [
+  { label: "All Collections", value: "all" },
+  { label: "🍵 Tea Art", value: "tea_art" },
+  { label: "🎮 Gaming", value: "gaming" },
+  { label: "🎵 Music", value: "music" },
+  { label: "🎨 Digital Art", value: "art" },
+  { label: "🌍 General", value: "general" },
+];
+
+const RARITIES = [
+  { label: "All Rarities", value: "all" },
+  { label: "Common", value: "common" },
+  { label: "Uncommon", value: "uncommon" },
+  { label: "Rare", value: "rare" },
+  { label: "Epic", value: "epic" },
+  { label: "Legendary", value: "legendary" },
+];
+
 export default function ExplorePage() {
   const [nfts, setNfts] = useState<NFT[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [selectedCollection, setSelectedCollection] = useState("all");
+  const [selectedRarity, setSelectedRarity] = useState("all");
   const limit = 12;
 
   useEffect(() => {
     fetchNFTs();
-  }, [page]);
+  }, [page, selectedCollection, selectedRarity]);
 
   const fetchNFTs = async () => {
     setLoading(true);
     try {
+      // Build query params
+      const params = new URLSearchParams({
+        page: page.toString(),
+        limit: limit.toString(),
+      });
+
+      if (selectedCollection !== "all") {
+        params.append("collection", selectedCollection);
+      }
+      if (selectedRarity !== "all") {
+        params.append("rarity", selectedRarity);
+      }
+
       // Fetch NFTs
       const nftResponse = await fetch(
-        `http://localhost:8080/api/nfts?page=${page}&limit=${limit}`,
+        `http://localhost:8080/api/nfts?${params}`,
       );
       if (!nftResponse.ok) {
         throw new Error(`API error: ${nftResponse.status}`);
@@ -72,6 +105,18 @@ export default function ExplorePage() {
     }
   };
 
+  const handleFilterChange = (
+    filterType: "collection" | "rarity",
+    value: string,
+  ) => {
+    if (filterType === "collection") {
+      setSelectedCollection(value);
+    } else {
+      setSelectedRarity(value);
+    }
+    setPage(1); // Reset to page 1 when filter changes
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
@@ -93,6 +138,56 @@ export default function ExplorePage() {
           >
             Submit NFT
           </Link>
+        </div>
+
+        {/* Filter Section */}
+        <div className="bg-white rounded-lg shadow-md p-6 mb-8">
+          <h2 className="text-lg font-semibold text-gray-900 mb-4">Filters</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Collection Filter */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Collection
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {COLLECTIONS.map((col) => (
+                  <button
+                    key={col.value}
+                    onClick={() => handleFilterChange("collection", col.value)}
+                    className={`px-4 py-2 rounded-lg font-medium transition ${
+                      selectedCollection === col.value
+                        ? "bg-purple-600 text-white"
+                        : "bg-gray-200 text-gray-800 hover:bg-gray-300"
+                    }`}
+                  >
+                    {col.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Rarity Filter */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Rarity
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {RARITIES.map((rarity) => (
+                  <button
+                    key={rarity.value}
+                    onClick={() => handleFilterChange("rarity", rarity.value)}
+                    className={`px-4 py-2 rounded-lg font-medium transition ${
+                      selectedRarity === rarity.value
+                        ? "bg-purple-600 text-white"
+                        : "bg-gray-200 text-gray-800 hover:bg-gray-300"
+                    }`}
+                  >
+                    {rarity.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Loading State */}

@@ -21,8 +21,10 @@ export const getNFTs = async (req: Request, res: Response) => {
   try {
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 12;
+    const collection = req.query.collection as string | undefined;
+    const rarity = req.query.rarity as string | undefined;
 
-    const result = await nftService.getAllNFTs(page, limit);
+    const result = await nftService.getAllNFTs(page, limit, collection, rarity);
 
     const response: ApiResponse<any> = {
       success: true,
@@ -79,6 +81,7 @@ export const mintNFT = async (req: Request, res: Response) => {
       owner: data.owner,
       description: data.description,
       image: data.image,
+      collection: data.collection || "general",
       attributes:
         data.attributes &&
         typeof data.attributes === "object" &&
@@ -144,6 +147,39 @@ export const submitNFT = async (req: Request, res: Response) => {
     res.status(400).json({
       success: false,
       error: error.message || "Failed to submit NFT",
+    });
+  }
+};
+
+export const deleteNFT = async (req: Request, res: Response) => {
+  try {
+    const { mintAddress } = req.params;
+
+    if (!mintAddress) {
+      return res.status(400).json({
+        success: false,
+        error: "Mint address is required",
+      });
+    }
+
+    const nft = await nftService.deleteNFT(mintAddress);
+
+    res.json({
+      success: true,
+      message: `✅ NFT (${mintAddress}) deleted successfully`,
+      data: nft,
+    });
+  } catch (error: any) {
+    if (error.message.includes("not found")) {
+      return res.status(404).json({
+        success: false,
+        error: "NFT not found",
+      });
+    }
+
+    res.status(500).json({
+      success: false,
+      error: error.message || "Failed to delete NFT",
     });
   }
 };
@@ -283,6 +319,26 @@ export const getPortfolio = async (req: Request, res: Response) => {
     res.status(500).json({
       success: false,
       error: error.message || "Failed to fetch portfolio",
+    });
+  }
+};
+
+export const bulkMintSeededNFTs = async (req: Request, res: Response) => {
+  try {
+    console.log("📥 Bulk mint request received");
+
+    const result = await nftService.bulkMintSeededNFTs();
+
+    res.status(200).json({
+      success: true,
+      message: result.message,
+      data: result,
+    });
+  } catch (error: any) {
+    console.error("❌ Bulk mint error:", error.message);
+    res.status(400).json({
+      success: false,
+      error: error.message || "Failed to bulk mint seeded NFTs",
     });
   }
 };

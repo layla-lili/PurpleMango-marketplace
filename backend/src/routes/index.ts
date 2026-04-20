@@ -4,11 +4,13 @@ import {
   getNFTByMint,
   mintNFT,
   submitNFT,
+  deleteNFT,
   createListing,
   getListings,
   cancelListing,
   getHealth,
   getPortfolio,
+  bulkMintSeededNFTs,
 } from "../controllers/nft.controller";
 import {
   createBuyTransaction,
@@ -29,6 +31,10 @@ router.get("/api/nfts", getNFTs);
 router.get("/api/nfts/:mintAddress", getNFTByMint);
 router.post("/api/nfts/mint", mintNFT);
 router.post("/api/nfts/submit", submitNFT);
+router.delete("/api/nfts/:mintAddress", deleteNFT);
+
+// Bulk mint endpoint (admin/dev only)
+router.post("/api/nfts/bulk-mint", bulkMintSeededNFTs);
 
 // Listing endpoints
 router.get("/api/listings", getListings);
