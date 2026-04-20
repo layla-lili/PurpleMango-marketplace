@@ -39,7 +39,7 @@ async function main() {
       mintAddress: generateMintAddress("tea_art_earl_grey_01"),
       name: "Earl Grey Premium",
       description: "Classic British black tea with bergamot notes",
-      image: "https://picsum.photos/500/500?random=1",
+      image: "https://picsum.photos/id/10/500/500",
       attributes: {
         type: "black_tea",
         flavor: "bergamot",
@@ -54,7 +54,7 @@ async function main() {
       mintAddress: generateMintAddress("tea_art_matcha_02"),
       name: "Matcha Zen Dreams",
       description: "Vibrant green matcha from the mountains of Japan",
-      image: "https://picsum.photos/500/500?random=2",
+      image: "https://picsum.photos/id/11/500/500",
       attributes: {
         type: "green_tea",
         flavor: "matcha",
@@ -69,7 +69,7 @@ async function main() {
       mintAddress: generateMintAddress("tea_art_mint_03"),
       name: "Mint Refresher Iced",
       description: "Cool and crisp herbal mint blend",
-      image: "https://picsum.photos/500/500?random=3",
+      image: "https://picsum.photos/id/12/500/500",
       attributes: {
         type: "herbal",
         flavor: "mint",
@@ -84,7 +84,7 @@ async function main() {
       mintAddress: generateMintAddress("tea_art_karak_04"),
       name: "Karak Spiced Chai",
       description: "Rich and aromatic Indian chai with spices",
-      image: "https://picsum.photos/500/500?random=4",
+      image: "https://picsum.photos/id/13/500/500",
       attributes: {
         type: "black_tea",
         flavor: "cardamom",
@@ -99,7 +99,7 @@ async function main() {
       mintAddress: generateMintAddress("tea_art_puerh_05"),
       name: "Pu-erh Ancient",
       description: "Aged Pu-erh from Yunnan province",
-      image: "https://picsum.photos/500/500?random=5",
+      image: "https://picsum.photos/id/14/500/500",
       attributes: {
         type: "pu_erh",
         flavor: "earthy",
@@ -141,7 +141,7 @@ async function main() {
       mintAddress: generateMintAddress("gaming_warrior_06"),
       name: "Fire Warrior #1",
       description: "Legendary warrior with fire element powers",
-      image: "https://picsum.photos/500/500?random=6",
+      image: "https://picsum.photos/id/15/500/500",
       attributes: {
         class: "warrior",
         level: "50",
@@ -156,7 +156,7 @@ async function main() {
       mintAddress: generateMintAddress("gaming_mage_07"),
       name: "Ice Mage #7",
       description: "Powerful frost mage with ice spells",
-      image: "https://picsum.photos/500/500?random=7",
+      image: "https://picsum.photos/id/16/500/500",
       attributes: {
         class: "mage",
         level: "45",
@@ -171,7 +171,7 @@ async function main() {
       mintAddress: generateMintAddress("gaming_ranger_08"),
       name: "Lightning Ranger",
       description: "Swift ranger with electric arrows",
-      image: "https://picsum.photos/500/500?random=8",
+      image: "https://picsum.photos/id/17/500/500",
       attributes: {
         class: "ranger",
         level: "35",
@@ -186,7 +186,7 @@ async function main() {
       mintAddress: generateMintAddress("gaming_druid_09"),
       name: "Nature Druid",
       description: "Druid with nature and healing powers",
-      image: "https://picsum.photos/500/500?random=9",
+      image: "https://picsum.photos/id/18/500/500",
       attributes: {
         class: "druid",
         level: "40",
@@ -201,7 +201,7 @@ async function main() {
       mintAddress: generateMintAddress("gaming_rogue_10"),
       name: "Shadow Rogue",
       description: "Sneaky rogue master of stealth",
-      image: "https://picsum.photos/500/500?random=10",
+      image: "https://picsum.photos/id/19/500/500",
       attributes: {
         class: "rogue",
         level: "30",
@@ -243,7 +243,7 @@ async function main() {
       mintAddress: generateMintAddress("music_ambient_11"),
       name: "Ambient Dreams",
       description: "Soothing ambient electronic composition",
-      image: "https://picsum.photos/500/500?random=11",
+      image: "https://picsum.photos/id/20/500/500",
       attributes: {
         genre: "ambient",
         bpm: "80",
@@ -258,7 +258,7 @@ async function main() {
       mintAddress: generateMintAddress("music_hiphop_12"),
       name: "Hip-Hop Vibes",
       description: "Fresh hip-hop beat production",
-      image: "https://picsum.photos/500/500?random=12",
+      image: "https://picsum.photos/id/21/500/500",
       attributes: {
         genre: "hip-hop",
         bpm: "100",
@@ -273,7 +273,7 @@ async function main() {
       mintAddress: generateMintAddress("music_jazz_13"),
       name: "Jazz Improvisation",
       description: "Classic jazz piano and upright bass",
-      image: "https://picsum.photos/500/500?random=13",
+      image: "https://picsum.photos/id/22/500/500",
       attributes: {
         genre: "jazz",
         bpm: "120",
@@ -288,7 +288,7 @@ async function main() {
       mintAddress: generateMintAddress("music_electronic_14"),
       name: "Electronic Remix",
       description: "Modern electronic dance track remix",
-      image: "https://picsum.photos/500/500?random=14",
+      image: "https://picsum.photos/id/23/500/500",
       attributes: {
         genre: "electronic",
         bpm: "140",
@@ -330,7 +330,7 @@ async function main() {
       mintAddress: generateMintAddress("art_neon_15"),
       name: "Neon Synthesis",
       description: "Abstract 3D digital art with neon colors",
-      image: "https://picsum.photos/500/500?random=15",
+      image: "https://picsum.photos/id/24/500/500",
       attributes: {
         medium: "3D Art",
         style: "abstract",
@@ -345,7 +345,7 @@ async function main() {
       mintAddress: generateMintAddress("art_surreal_16"),
       name: "Surreal Landscapes",
       description: "Dreamlike digital painting with surreal elements",
-      image: "https://picsum.photos/500/500?random=16",
+      image: "https://picsum.photos/id/25/500/500",
       attributes: {
         medium: "Digital Painting",
         style: "surrealism",
@@ -360,7 +360,7 @@ async function main() {
       mintAddress: generateMintAddress("art_generative_17"),
       name: "Generative Mind",
       description: "AI-generated artwork with mathematical beauty",
-      image: "https://picsum.photos/500/500?random=17",
+      image: "https://picsum.photos/id/26/500/500",
       attributes: {
         medium: "generative",
         style: "modern",
@@ -375,7 +375,7 @@ async function main() {
       mintAddress: generateMintAddress("art_pixel_18"),
       name: "Pixel Paradise",
       description: "Retro pixel art inspired by 80s aesthetics",
-      image: "https://picsum.photos/500/500?random=18",
+      image: "https://picsum.photos/id/27/500/500",
       attributes: {
         medium: "Vector",
         style: "modern",
@@ -417,7 +417,7 @@ async function main() {
       mintAddress: generateMintAddress("general_vintage_19"),
       name: "Vintage Collectible #1",
       description: "First edition general collectible",
-      image: "https://picsum.photos/500/500?random=19",
+      image: "https://picsum.photos/id/28/500/500",
       attributes: {
         rarity: "rare",
         edition: "1/1000",
@@ -430,7 +430,7 @@ async function main() {
       mintAddress: generateMintAddress("general_creator_20"),
       name: "Creator's Mark",
       description: "Signed digital collectible by the artist",
-      image: "https://picsum.photos/500/500?random=20",
+      image: "https://picsum.photos/id/29/500/500",
       attributes: {
         rarity: "epic",
         edition: "1/100",
@@ -443,7 +443,7 @@ async function main() {
       mintAddress: generateMintAddress("general_limited_21"),
       name: "Limited Edition",
       description: "Exclusive limited edition collectible",
-      image: "https://picsum.photos/500/500?random=21",
+      image: "https://picsum.photos/id/30/500/500",
       attributes: {
         rarity: "legendary",
         edition: "1/10",
