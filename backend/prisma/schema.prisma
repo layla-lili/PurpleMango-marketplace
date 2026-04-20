@@ -34,20 +34,36 @@ model NFT {
 }
 
 model Listing {
-  id        String   @id @default(cuid())
-  nft       NFT      @relation(fields: [nftId], references: [id], onDelete: Cascade)
-  nftId     String
-  seller    String
-  price     Float
-  isActive  Boolean  @default(true)
+  id       String  @id @default(cuid())
+  nft      NFT     @relation(fields: [nftId], references: [id], onDelete: Cascade)
+  nftId    String
+  seller   String
+  price    Float
+  isActive Boolean @default(true)
+
+  // Auction fields
+  listingType      ListingType @default(FIXED)
+  endTime          DateTime? // For auctions only
+  minimumBidAmount Float? // For auctions only
+  highestBidder    String? // For auctions only
+  highestBidAmount Float? // For auctions only
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
   purchases Purchase[]
+  bids      Bid[]
 
   @@index([seller])
   @@index([nftId])
+  @@index([listingType])
+  @@index([endTime])
+}
+
+enum ListingType {
+  FIXED
+  AUCTION
 }
 
 model Purchase {
@@ -61,6 +77,19 @@ model Purchase {
   updatedAt       DateTime @updatedAt
 
   @@index([buyer])
+  @@index([listingId])
+}
+
+model Bid {
+  id              String   @id @default(cuid())
+  listing         Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  listingId       String
+  bidder          String
+  amount          Float
+  transactionHash String?
+  createdAt       DateTime @default(now())
+
+  @@index([bidder])
   @@index([listingId])
 }
 

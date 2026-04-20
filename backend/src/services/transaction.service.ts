@@ -187,6 +187,13 @@ export class TransactionService {
       throw new Error("Listing not found or inactive");
     }
 
+    // Check if NFT is temporary - cannot be purchased
+    if (listing.nft.isTemporary) {
+      throw new Error(
+        `❌ This NFT is not yet minted on-chain. Temporary NFTs cannot be purchased. Mint: ${listing.nft.mintAddress}`,
+      );
+    }
+
     const connection = getConnection();
 
     // Validate addresses before constructing PublicKey objects
@@ -239,7 +246,7 @@ export class TransactionService {
 
     if (!sellerAtaInfo) {
       throw new Error(
-        `The seller's token account for this NFT does not exist on-chain. Mint: ${nftMint.toBase58()}`,
+        `❌ Seller's token account for this NFT does not exist on-chain. The seller must own the NFT to sell it. Mint: ${nftMint.toBase58()}. Please ensure the NFT is minted on-chain before listing it for sale.`,
       );
     }
 

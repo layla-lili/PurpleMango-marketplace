@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import Header from "@/components/Header";
 import NFTCard from "@/components/NFTCard";
+import AuctionModal from "@/components/AuctionModal";
 import Link from "next/link";
 
 interface PortfolioNFT {
@@ -25,6 +26,9 @@ export default function PortfolioPage() {
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [auctionModalOpen, setAuctionModalOpen] = useState(false);
+  const [selectedNftForAuction, setSelectedNftForAuction] =
+    useState<PortfolioNFT | null>(null);
 
   useEffect(() => {
     if (publicKey) {
@@ -245,12 +249,27 @@ export default function PortfolioPage() {
                     listing={nft.listing}
                     onBuySuccess={() => fetchPortfolio()}
                   />
-                  <div className="absolute top-2 right-2 flex gap-2">
+                  <div className="absolute top-2 right-2 flex gap-2 flex-wrap justify-end">
                     {nft.isListed && (
                       <div className="bg-green-600 text-white px-3 py-1 rounded-full text-sm font-semibold border border-green-500/50">
                         Listed
                       </div>
                     )}
+                    <button
+                      onClick={() => {
+                        setSelectedNftForAuction(nft);
+                        setAuctionModalOpen(true);
+                      }}
+                      disabled={nft.isListed}
+                      title={
+                        nft.isListed
+                          ? "Cancel listing first to create auction"
+                          : "Create Auction"
+                      }
+                      className="bg-amber-600 hover:bg-amber-700 disabled:bg-slate-600 text-white px-3 py-1 rounded-full text-sm font-semibold transition border border-amber-500/50"
+                    >
+                      🔨 Auction
+                    </button>
                     <button
                       onClick={() => handleDeleteNFT(nft)}
                       disabled={deleting === nft.mintAddress || nft.isListed}
@@ -272,6 +291,23 @@ export default function PortfolioPage() {
           </>
         )}
       </main>
+
+      {selectedNftForAuction && (
+        <AuctionModal
+          isOpen={auctionModalOpen}
+          nftId={selectedNftForAuction.id}
+          nftMint={selectedNftForAuction.mintAddress}
+          nftName={selectedNftForAuction.name || "Unnamed NFT"}
+          onClose={() => {
+            setAuctionModalOpen(false);
+            setSelectedNftForAuction(null);
+          }}
+          onSuccess={() => {
+            fetchPortfolio();
+            setSelectedNftForAuction(null);
+          }}
+        />
+      )}
     </div>
   );
 }

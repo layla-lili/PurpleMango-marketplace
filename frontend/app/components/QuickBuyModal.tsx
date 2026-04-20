@@ -2,7 +2,7 @@
 "use client";
 
 import { useWallet, useConnection } from "@solana/wallet-adapter-react";
-import { Transaction, SendTransactionError, PublicKey } from "@solana/web3.js";
+import { Transaction, PublicKey } from "@solana/web3.js";
 import { useState, useEffect } from "react";
 
 interface QuickBuyModalProps {
@@ -29,15 +29,18 @@ export default function QuickBuyModal({
   const { publicKey, signTransaction } = useWallet();
   const { connection } = useConnection();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<{
+    type: "error" | "warning" | "info" | "success";
+    text: string;
+  } | null>(null);
 
   const [sellerAddress, setSellerAddress] = useState(initialSellerAddress);
   const [mintAddress, setMintAddress] = useState(initialMintAddress);
 
   // Fetch listing details if not provided
   useEffect(() => {
-    if (!isOpen) return; // Don't fetch if modal is closed
-    if (sellerAddress && mintAddress) return; // Already have the details
+    if (!isOpen) return;
+    if (sellerAddress && mintAddress) return;
 
     const fetchListingDetails = async () => {
       try {
@@ -56,25 +59,30 @@ export default function QuickBuyModal({
         if (!listing) throw new Error("Listing not found");
 
         setSellerAddress(listing.seller);
-        setMintAddress(listing.mintAddress); // Changed from nftMint to mintAddress
+        setMintAddress(listing.mintAddress);
       } catch (err: any) {
-        setError("Failed to load listing details: " + err.message);
+        setMessage({
+          type: "error",
+          text: "Failed to load listing details: " + err.message,
+        });
       }
     };
 
     fetchListingDetails();
-  }, [isOpen, listingId]); // Only run when modal opens or listing changes
+  }, [isOpen, listingId]);
 
-  // Direct Purchase (No seller approval needed - buyer handles it all)
   const handleBuy = async (retryCount = 0) => {
     if (!publicKey || !signTransaction) {
-      setError("Please connect your wallet");
+      setMessage({
+        type: "info",
+        text: "ℹ️ Please connect your wallet",
+      });
       return;
     }
 
     if (retryCount === 0) {
       setLoading(true);
-      setError(null);
+      setMessage(null);
     }
 
     const maxRetries = 3;
@@ -84,7 +92,6 @@ export default function QuickBuyModal({
       console.log(`   Buyer: ${publicKey.toString()}`);
       console.log(`   Listing: ${listingId}`);
 
-      // Request purchase transaction from backend
       const txResponse = await fetch(
         "http://localhost:8080/api/transactions/create-buy-tx",
         {
@@ -111,17 +118,14 @@ export default function QuickBuyModal({
         );
       }
 
-      // Deserialize transaction
       const txBuffer = Buffer.from(txData.data.transaction, "base64");
       const transaction = Transaction.from(txBuffer);
 
-      // Get fresh blockhash before signing
       const { blockhash, lastValidBlockHeight } =
         await connection.getLatestBlockhash("processed");
       transaction.recentBlockhash = blockhash;
       transaction.lastValidBlockHeight = lastValidBlockHeight;
 
-      // Ensure feePayer is set (buyer should pay)
       if (!transaction.feePayer) {
         transaction.feePayer = publicKey;
       }
@@ -134,12 +138,10 @@ export default function QuickBuyModal({
       console.log(`   feePayer: ${transaction.feePayer?.toBase58()}`);
       console.log(`   instructions: ${transaction.instructions.length}`);
 
-      // Sign transaction
       console.log("📝 Waiting for wallet signature...");
       const signedTx = await signTransaction(transaction);
       console.log("✅ Transaction signed successfully");
 
-      // Send to blockchain
       const signature = await connection.sendRawTransaction(
         signedTx.serialize(),
         {
@@ -152,7 +154,6 @@ export default function QuickBuyModal({
       console.log(`✅ Purchase transaction sent: ${signature}`);
       console.log(`   Waiting for on-chain confirmation...`);
 
-      // Wait for confirmation with improved timeout handling
       try {
         await connection.confirmTransaction(signature, "confirmed");
         console.log(`✅ Purchase confirmed on-chain!`);
@@ -200,14 +201,12 @@ export default function QuickBuyModal({
         );
       }
 
-      setError(null);
+      setMessage(null);
       alert(`✅ Purchase successful! Signature: ${signature.slice(0, 20)}...`);
 
-      // Wait for blockchain to finalize, then refresh balance with aggressive retry
       console.log("💤 Waiting 2 seconds for blockchain finalization...");
       await new Promise((resolve) => setTimeout(resolve, 2000));
 
-      // Fetch balance directly to verify change
       console.log("🔍 Fetching fresh balance directly...");
       try {
         const freshBalance = await connection.getBalance(
@@ -255,37 +254,85 @@ export default function QuickBuyModal({
     } catch (err: any) {
       const errorMsg = err.message || "";
 
+      const isRejection =
+        errorMsg.includes("rejected") ||
+        errorMsg.includes("Rejected") ||
+        errorMsg.includes("User rejected") ||
+        errorMsg.includes("user rejected") ||
+        err.name === "WalletSignTransactionError";
+
       const isBlockhashError =
         errorMsg.includes("Blockhash not found") ||
         errorMsg.includes("blockhash") ||
         errorMsg.includes("too old");
 
+      const isTemporaryNFT = errorMsg.includes("not yet minted on-chain");
+      const isTokenAccountError = errorMsg.includes("token account");
+
+      if (isRejection) {
+        setMessage({
+          type: "info",
+          text: "ℹ️ Transaction cancelled. You can try again whenever you're ready.",
+        });
+        setLoading(false);
+        return;
+      }
+
+      if (isTemporaryNFT) {
+        setMessage({
+          type: "warning",
+          text: "⚠️ This NFT hasn't been minted on-chain yet. The seller needs to mint it first.",
+        });
+        setLoading(false);
+        return;
+      }
+
+      if (isTokenAccountError) {
+        setMessage({
+          type: "warning",
+          text: "⚠️ There's an issue with the seller's NFT account. The seller may need to set up their account first.",
+        });
+        setLoading(false);
+        return;
+      }
+
       if (isBlockhashError && retryCount < maxRetries - 1) {
         console.log(
           `⏱️  Blockhash expired, retrying... (${retryCount + 1}/${maxRetries - 1})`,
         );
-        setError(
-          `⏱️  Transaction blockhash expired. Retrying... (${retryCount + 1}/${maxRetries - 1})`,
-        );
+        setMessage({
+          type: "info",
+          text: `ℹ️ Retrying transaction... (${retryCount + 1}/${maxRetries - 1})`,
+        });
 
         await new Promise((resolve) => setTimeout(resolve, 1000));
         return handleBuy(retryCount + 1);
       } else if (isBlockhashError) {
-        setError(
-          "⏱️ Transaction kept expiring. Please wait a moment and try again.",
-        );
+        setMessage({
+          type: "warning",
+          text: "⏱️ Transaction kept expiring. Please wait a moment and try again.",
+        });
         setLoading(false);
-      } else if (
+        return;
+      }
+
+      if (
         errorMsg.includes("confirmation timeout") ||
         errorMsg.includes("Confirmation timeout")
       ) {
-        console.warn(`⚠️  Confirmation timeout detected...`);
-        setError(`${errorMsg} - Purchase may still succeed, check your wallet`);
+        setMessage({
+          type: "info",
+          text: "ℹ️ Transaction may still be processing. Check your wallet balance to verify.",
+        });
         setLoading(false);
-      } else {
-        setError(err.message || "Purchase transaction failed");
-        setLoading(false);
+        return;
       }
+
+      setMessage({
+        type: "error",
+        text: `❌ ${err.message || "Purchase transaction failed. Please try again."}`,
+      });
+      setLoading(false);
     }
   };
 
@@ -337,9 +384,31 @@ export default function QuickBuyModal({
             </div>
           )}
 
-          {error && (
-            <div className="bg-red-50 p-4 rounded border border-red-200">
-              <p className="text-sm text-red-800">{error}</p>
+          {message && (
+            <div
+              className={`p-4 rounded border ${
+                message.type === "error"
+                  ? "bg-red-50 border-red-200"
+                  : message.type === "warning"
+                    ? "bg-amber-50 border-amber-200"
+                    : message.type === "info"
+                      ? "bg-blue-50 border-blue-200"
+                      : "bg-green-50 border-green-200"
+              }`}
+            >
+              <p
+                className={`text-sm ${
+                  message.type === "error"
+                    ? "text-red-800"
+                    : message.type === "warning"
+                      ? "text-amber-800"
+                      : message.type === "info"
+                        ? "text-blue-800"
+                        : "text-green-800"
+                }`}
+              >
+                {message.text}
+              </p>
             </div>
           )}
         </div>

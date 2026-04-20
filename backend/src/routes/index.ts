@@ -20,6 +20,13 @@ import {
   cancelListing as cancelListingTx,
   createSellerApprovalTx,
 } from "../controllers/transaction.controller";
+import {
+  createAuction,
+  placeBid,
+  finalizeAuction,
+  getAuctionDetails,
+  getActiveAuctions,
+} from "../controllers/auction.controller";
 
 const router = Router();
 
@@ -41,6 +48,13 @@ router.get("/api/listings", getListings);
 router.post("/api/listings", createListing);
 router.delete("/api/listings/:listingId", cancelListing);
 router.post("/api/listings/:listingId/buy", completePurchase);
+
+// Auction endpoints
+router.post("/api/auctions", createAuction);
+router.get("/api/auctions", getActiveAuctions);
+router.get("/api/auctions/:listingId", getAuctionDetails);
+router.post("/api/auctions/:listingId/bid", placeBid);
+router.post("/api/auctions/:listingId/finalize", finalizeAuction);
 
 // Transaction endpoints (for buy/sell workflow)
 router.post("/api/transactions/create-buy-tx", createBuyTransaction);

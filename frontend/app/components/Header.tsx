@@ -126,6 +126,12 @@ export default function Header() {
                 🔍 Explore
               </Link>
               <Link
+                href="/auctions"
+                className="hover:text-white font-medium transition card-hover"
+              >
+                🔨 Auctions
+              </Link>
+              <Link
                 href="/mint"
                 className="hover:text-white font-medium transition card-hover"
               >
