@@ -41,18 +41,18 @@ export default function SubmitPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
       <Header />
 
       <main className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="bg-white rounded-lg shadow-lg p-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-6">
+        <div className="bg-slate-800 rounded-lg shadow-lg p-8 border border-amber-600/30">
+          <h1 className="text-3xl font-bold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent mb-6">
             Submit an NFT
           </h1>
 
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 NFT Mint Address
               </label>
               <input
@@ -60,10 +60,10 @@ export default function SubmitPage() {
                 value={mintAddress}
                 onChange={(e) => setMintAddress(e.target.value)}
                 placeholder="Enter Solana mint address"
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                className="w-full px-4 py-3 bg-slate-700 border border-amber-600/30 text-gray-200 rounded-lg focus:ring-2 focus:ring-amber-600 focus:border-transparent placeholder-gray-500"
                 required
               />
-              <p className="mt-2 text-sm text-gray-500">
+              <p className="mt-2 text-sm text-gray-400">
                 Enter the mint address of the NFT you want to add to the
                 marketplace
               </p>
@@ -72,7 +72,7 @@ export default function SubmitPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full bg-purple-600 text-white py-3 rounded-lg font-semibold hover:bg-purple-700 disabled:bg-gray-400 transition"
+              className="w-full bg-gradient-to-r from-amber-600 to-orange-500 text-white py-3 rounded-lg font-semibold hover:from-amber-700 hover:to-orange-600 disabled:opacity-50 transition"
             >
               {submitting ? "Submitting..." : "Submit NFT"}
             </button>

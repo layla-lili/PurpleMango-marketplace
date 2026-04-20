@@ -16,7 +16,11 @@ import {
   getAccount,
   createTransferCheckedInstruction,
 } from "@solana/spl-token";
-import { getConnection, getMintKeypair } from "../config/solana";
+import {
+  getConnection,
+  getMintKeypair,
+  getTestKeypairByAddress,
+} from "../config/solana";
 import { verifyTransaction } from "../utils/tx-verification";
 import { getDatabase } from "../config/database";
 
@@ -163,11 +167,16 @@ export class TransactionService {
   /**
    * Create a buy transaction for an NFT
    * Transfers SOL from buyer to seller and NFT from seller to buyer
+   * For testing: If backend has seller's keypair, it will sign the transaction
    */
   public async createBuyTransaction(
     listingId: string,
     buyerAddress: string,
-  ): Promise<{ transaction: string; message: string }> {
+  ): Promise<{
+    transaction: string;
+    message: string;
+    requiresSellerSignature: boolean;
+  }> {
     // Get listing details
     const listing = await this.prisma.listing.findUnique({
       where: { id: listingId },
@@ -319,14 +328,13 @@ export class TransactionService {
         transaction.add(createBuyerAtaIx);
       }
 
-      // Instruction 3: Transfer NFT from seller to buyer using Checked instruction
-      // Buyer must be approved as spender by seller first (via separate approval tx)
-      // Once approved, buyer can transfer without seller signature
+      // Instruction 3: Transfer NFT from seller to buyer
+      // Use seller as authority (seller's account must sign)
       const transferNftIx = createTransferCheckedInstruction(
         sellerTokenAccount, // source (seller's token account)
         nftMint, // MINT ADDRESS (Required for 'Checked')
         buyerTokenAccount, // destination (buyer's ATA)
-        buyer, // authority (buyer, approved as spender)
+        seller, // authority (SELLER - they own the NFT and must sign)
         1n, // amount (BigInt for NFT)
         0, // decimals (NFTs always have 0)
         [], // multiSigners
@@ -339,10 +347,26 @@ export class TransactionService {
     }
 
     // Add a blockhash (required for serialization)
-    // Frontend will REPLACE this with fresh blockhash before signing
+    // Frontend will get fresh blockhash before signing
     const blockHash = await connection.getLatestBlockhash();
     transaction.recentBlockhash = blockHash.blockhash;
     transaction.feePayer = buyer;
+
+    // For testing: Try to get seller's keypair from test wallets and sign as seller
+    let requiresSellerSignature = true;
+    const sellerKeypair = getTestKeypairByAddress(seller.toBase58());
+
+    if (sellerKeypair) {
+      console.log(
+        `🔑 Found seller's keypair! Signing as seller (${seller.toBase58()})...`,
+      );
+      transaction.sign(sellerKeypair);
+      requiresSellerSignature = false;
+      console.log("✅ Backend signed transaction as seller");
+    } else {
+      console.log(`⚠️  Seller's keypair not available (${seller.toBase58()})`);
+      console.log("❌ Will require seller's signature");
+    }
 
     // Serialize transaction
     const serializedTx = transaction.serialize({
@@ -353,7 +377,8 @@ export class TransactionService {
 
     return {
       transaction: txBase64,
-      message: `Ready to purchase. Sign transaction to complete. Total: ${listing.price} SOL`,
+      message: `Ready to purchase. ${requiresSellerSignature ? "Seller must sign. " : ""}Total: ${listing?.price} SOL`,
+      requiresSellerSignature,
     };
   }
 

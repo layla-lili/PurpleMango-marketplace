@@ -118,35 +118,37 @@ export default function ExplorePage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
       <Header />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         {/* Page Header */}
         <div className="flex justify-between items-center mb-8">
           <div>
-            <h1 className="text-4xl font-bold text-gray-900 mb-2">
+            <h1 className="text-4xl font-bold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent mb-2">
               Explore NFTs
             </h1>
-            <p className="text-gray-600">
+            <p className="text-gray-400">
               Discover and collect unique digital assets
             </p>
           </div>
           <Link
             href="/submit"
-            className="bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition"
+            className="bg-gradient-to-r from-amber-600 to-orange-500 text-white px-6 py-3 rounded-lg hover:from-amber-700 hover:to-orange-600 transition"
           >
             Submit NFT
           </Link>
         </div>
 
         {/* Filter Section */}
-        <div className="bg-white rounded-lg shadow-md p-6 mb-8">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Filters</h2>
+        <div className="bg-slate-800 rounded-lg shadow-md p-6 mb-8 border border-amber-600/30">
+          <h2 className="text-lg font-semibold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent mb-4">
+            Filters
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Collection Filter */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 Collection
               </label>
               <div className="flex flex-wrap gap-2">
@@ -156,8 +158,8 @@ export default function ExplorePage() {
                     onClick={() => handleFilterChange("collection", col.value)}
                     className={`px-4 py-2 rounded-lg font-medium transition ${
                       selectedCollection === col.value
-                        ? "bg-purple-600 text-white"
-                        : "bg-gray-200 text-gray-800 hover:bg-gray-300"
+                        ? "bg-gradient-to-r from-amber-600 to-orange-500 text-white"
+                        : "bg-slate-700 text-gray-300 hover:bg-slate-600 border border-amber-600/30"
                     }`}
                   >
                     {col.label}
@@ -168,7 +170,7 @@ export default function ExplorePage() {
 
             {/* Rarity Filter */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-300 mb-2">
                 Rarity
               </label>
               <div className="flex flex-wrap gap-2">
@@ -178,8 +180,8 @@ export default function ExplorePage() {
                     onClick={() => handleFilterChange("rarity", rarity.value)}
                     className={`px-4 py-2 rounded-lg font-medium transition ${
                       selectedRarity === rarity.value
-                        ? "bg-purple-600 text-white"
-                        : "bg-gray-200 text-gray-800 hover:bg-gray-300"
+                        ? "bg-gradient-to-r from-amber-600 to-orange-500 text-white"
+                        : "bg-slate-700 text-gray-300 hover:bg-slate-600 border border-amber-600/30"
                     }`}
                   >
                     {rarity.label}
@@ -193,18 +195,18 @@ export default function ExplorePage() {
         {/* Loading State */}
         {loading && (
           <div className="text-center py-12">
-            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
-            <p className="mt-4 text-gray-600">Loading NFTs...</p>
+            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-amber-600"></div>
+            <p className="mt-4 text-gray-400">Loading NFTs...</p>
           </div>
         )}
 
         {/* Empty State */}
         {!loading && nfts.length === 0 && (
-          <div className="text-center py-12 bg-white rounded-lg shadow">
-            <p className="text-gray-600 text-lg mb-4">No NFTs found</p>
+          <div className="text-center py-12 bg-slate-800 rounded-lg shadow border border-amber-600/30">
+            <p className="text-gray-300 text-lg mb-4">No NFTs found</p>
             <Link
               href="/submit"
-              className="text-purple-600 hover:text-purple-700 font-semibold"
+              className="text-amber-400 hover:text-amber-300 font-semibold"
             >
               Submit your first NFT →
             </Link>

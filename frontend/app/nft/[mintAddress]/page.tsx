@@ -253,10 +253,10 @@ export default function NFTDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
         <Header />
         <div className="flex items-center justify-center h-96">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-amber-600"></div>
         </div>
       </div>
     );
@@ -264,25 +264,25 @@ export default function NFTDetailPage() {
 
   if (!nft || error) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
         <Header />
         <div className="text-center py-12">
-          <p className="text-gray-600 text-lg">{error || "NFT not found"}</p>
+          <p className="text-gray-400 text-lg">{error || "NFT not found"}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
       <Header />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* NFT Image */}
           <div className="lg:col-span-1">
-            <div className="bg-white rounded-lg shadow-lg overflow-hidden">
-              <div className="relative h-96 bg-gray-200">
+            <div className="bg-slate-800 rounded-lg shadow-lg overflow-hidden border border-amber-600/30">
+              <div className="relative h-96 bg-slate-700">
                 {nft.image ? (
                   <Image
                     src={nft.image}
@@ -291,7 +291,7 @@ export default function NFTDetailPage() {
                     className="object-cover"
                   />
                 ) : (
-                  <div className="flex items-center justify-center h-full text-gray-400">
+                  <div className="flex items-center justify-center h-full text-gray-500">
                     No Image Available
                   </div>
                 )}
@@ -303,31 +303,40 @@ export default function NFTDetailPage() {
           <div className="lg:col-span-2 space-y-6">
             {/* Header */}
             <div>
-              <h1 className="text-4xl font-bold text-gray-900 mb-2">
+              <h1 className="text-4xl font-bold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent mb-2">
                 {nft.name || "Unnamed NFT"}
               </h1>
-              <p className="text-gray-600 font-mono text-sm break-all">
+              <p className="text-gray-400 font-mono text-sm break-all">
                 Mint: {mintAddress}
               </p>
             </div>
 
             {/* Description */}
             {nft.description && (
-              <div className="bg-white p-6 rounded-lg shadow">
-                <h2 className="font-semibold text-lg mb-2">Description</h2>
-                <p className="text-gray-700">{nft.description}</p>
+              <div className="bg-slate-800 p-6 rounded-lg shadow border border-amber-600/30">
+                <h2 className="font-semibold text-lg text-gray-200 mb-2">
+                  Description
+                </h2>
+                <p className="text-gray-300">{nft.description}</p>
               </div>
             )}
 
             {/* Attributes */}
             {nft.attributes && nft.attributes.length > 0 && (
-              <div className="bg-white p-6 rounded-lg shadow">
-                <h2 className="font-semibold text-lg mb-4">Attributes</h2>
+              <div className="bg-slate-800 p-6 rounded-lg shadow border border-amber-600/30">
+                <h2 className="font-semibold text-lg text-gray-200 mb-4">
+                  Attributes
+                </h2>
                 <div className="grid grid-cols-2 gap-4">
                   {nft.attributes.map((attr: any, idx: number) => (
-                    <div key={idx} className="border rounded p-3">
-                      <p className="text-sm text-gray-600">{attr.trait_type}</p>
-                      <p className="font-semibold">{attr.value}</p>
+                    <div
+                      key={idx}
+                      className="border border-amber-600/30 rounded p-3 bg-slate-700"
+                    >
+                      <p className="text-sm text-gray-400">{attr.trait_type}</p>
+                      <p className="font-semibold text-gray-200">
+                        {attr.value}
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -335,13 +344,15 @@ export default function NFTDetailPage() {
             )}
 
             {/* Owner Info */}
-            <div className="bg-white p-6 rounded-lg shadow">
-              <h2 className="font-semibold text-lg mb-2">Owner</h2>
-              <p className="text-gray-700 font-mono text-sm break-all">
+            <div className="bg-slate-800 p-6 rounded-lg shadow border border-amber-600/30">
+              <h2 className="font-semibold text-lg text-gray-200 mb-2">
+                Owner
+              </h2>
+              <p className="text-gray-300 font-mono text-sm break-all">
                 {nft.owner || "Unknown"}
               </p>
               {publicKey && nft.owner && (
-                <p className="text-sm text-purple-600 mt-2">
+                <p className="text-sm text-amber-400 mt-2">
                   {publicKey.toString() === nft.owner
                     ? "✓ You own this NFT"
                     : ""}
@@ -351,18 +362,18 @@ export default function NFTDetailPage() {
 
             {/* Listing & Purchase */}
             {error && (
-              <div className="bg-red-50 border border-red-200 p-4 rounded-lg">
-                <p className="text-red-800 font-semibold">⚠️ {error}</p>
+              <div className="bg-red-900/30 border border-red-600/50 p-4 rounded-lg">
+                <p className="text-red-300 font-semibold">⚠️ {error}</p>
               </div>
             )}
 
             {listing && listing.isActive ? (
-              <div className="bg-white p-6 rounded-lg shadow border-2 border-green-200">
+              <div className="bg-slate-800 p-6 rounded-lg shadow border-2 border-green-600/50">
                 <div className="flex justify-between items-center mb-4">
-                  <span className="text-gray-600 font-semibold">
+                  <span className="text-gray-400 font-semibold">
                     Current Price
                   </span>
-                  <span className="text-4xl font-bold text-green-600">
+                  <span className="text-4xl font-bold text-green-400">
                     {listing.price} SOL
                   </span>
                 </div>
@@ -372,7 +383,7 @@ export default function NFTDetailPage() {
                   disabled={
                     buying || !publicKey || publicKey.toString() === nft?.owner
                   }
-                  className="w-full bg-green-600 text-white py-4 rounded-lg font-semibold hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition"
+                  className="w-full bg-green-600 hover:bg-green-700 text-white py-4 rounded-lg font-semibold disabled:bg-slate-600 disabled:cursor-not-allowed transition border border-green-500/50"
                 >
                   {!publicKey
                     ? "Connect Wallet to Buy"
@@ -386,15 +397,17 @@ export default function NFTDetailPage() {
                 {publicKey?.toString() === nft?.owner && (
                   <button
                     onClick={handleCancelListing}
-                    className="w-full mt-3 bg-red-600 text-white py-2 rounded-lg font-semibold hover:bg-red-700 transition"
+                    className="w-full mt-3 bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg font-semibold transition border border-red-500/50"
                   >
                     Cancel Listing
                   </button>
                 )}
               </div>
             ) : publicKey?.toString() === nft?.owner ? (
-              <div className="bg-white p-6 rounded-lg shadow">
-                <h2 className="font-semibold text-lg mb-4">List for Sale</h2>
+              <div className="bg-slate-800 p-6 rounded-lg shadow border border-amber-600/30">
+                <h2 className="font-semibold text-lg text-gray-200 mb-4">
+                  List for Sale
+                </h2>
                 <div className="space-y-3">
                   <input
                     type="number"
@@ -403,20 +416,20 @@ export default function NFTDetailPage() {
                     value={listingPrice}
                     onChange={(e) => setListingPrice(e.target.value)}
                     placeholder="Price in SOL"
-                    className="w-full border rounded px-4 py-2 focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                    className="w-full bg-slate-700 border border-amber-600/30 rounded px-4 py-2 text-gray-200 focus:ring-2 focus:ring-amber-600 focus:border-transparent placeholder-gray-500"
                   />
                   <button
                     onClick={handleListForSale}
                     disabled={isListing || !listingPrice}
-                    className="w-full bg-purple-600 text-white py-3 rounded-lg font-semibold hover:bg-purple-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition"
+                    className="w-full bg-gradient-to-r from-amber-600 to-orange-500 text-white py-3 rounded-lg font-semibold hover:from-amber-700 hover:to-orange-600 disabled:opacity-50 disabled:cursor-not-allowed transition"
                   >
                     {isListing ? "Listing..." : "List for Sale"}
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="bg-yellow-50 border border-yellow-200 p-6 rounded-lg">
-                <p className="text-yellow-800 font-semibold">
+              <div className="bg-yellow-900/30 border border-yellow-600/50 p-6 rounded-lg">
+                <p className="text-yellow-300 font-semibold">
                   This NFT is not currently listed for sale
                 </p>
               </div>

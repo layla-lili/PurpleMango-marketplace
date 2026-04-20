@@ -64,22 +64,24 @@ export default function Home() {
   const gridNfts = featuredNfts.slice(0, 3);
 
   return (
-    <div className="min-h-screen gradient-travel">
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
       <Header />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
         {/* Hero Section */}
         <div className="text-center mb-24 animate-slide-down">
-          <div className="inline-block px-4 py-2 bg-amber-200 text-amber-900 rounded-full text-sm font-semibold mb-4">
+          <div className="inline-block px-4 py-2 bg-gradient-to-r from-amber-600 to-orange-500 text-white rounded-full text-sm font-semibold mb-4">
             🌍 Travel • 🍽️ Kitchen • 🎵 Lifestyle
           </div>
           <h1 className="text-6xl md:text-7xl font-black mb-6 leading-tight">
-            <span className="text-amber-900">Curated</span>{" "}
-            <span className="gradient-accent bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent">
+              Curated
+            </span>{" "}
+            <span className="bg-gradient-to-r from-orange-400 to-amber-300 bg-clip-text text-transparent">
               Digital Experiences
             </span>
           </h1>
-          <p className="text-xl md:text-2xl text-amber-800 mb-8 max-w-3xl mx-auto">
+          <p className="text-xl md:text-2xl text-gray-300 mb-8 max-w-3xl mx-auto">
             Explore NFTs curated for travelers, food enthusiasts, and lifestyle
             collectors. Discover unique digital assets that celebrate culture,
             cuisine, and creativity.
@@ -88,13 +90,13 @@ export default function Home() {
           <div className="flex gap-4 justify-center flex-wrap">
             <Link
               href="/explore"
-              className="gradient-accent text-white px-8 py-4 rounded-xl font-semibold text-lg shadow-lg hover:shadow-xl active:scale-95 card-hover"
+              className="bg-gradient-to-r from-amber-600 to-orange-500 text-white px-8 py-4 rounded-xl font-semibold text-lg shadow-lg hover:shadow-xl active:scale-95 card-hover"
             >
               🔍 Explore Collection
             </Link>
             <Link
               href="/mint"
-              className="bg-white text-amber-900 px-8 py-4 rounded-xl font-semibold text-lg shadow-lg hover:shadow-xl active:scale-95 border-2 border-amber-200 card-hover"
+              className="bg-slate-800 text-amber-300 px-8 py-4 rounded-xl font-semibold text-lg shadow-lg hover:shadow-xl active:scale-95 border-2 border-amber-600 card-hover hover:bg-slate-700"
             >
               ✨ Create NFT
             </Link>
@@ -108,10 +110,10 @@ export default function Home() {
             style={{ animationDelay: "0.2s" }}
           >
             <div className="mb-8">
-              <h2 className="text-4xl font-bold text-amber-900 mb-2">
+              <h2 className="text-4xl font-bold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent mb-2">
                 Featured Collection
               </h2>
-              <p className="text-amber-700">
+              <p className="text-gray-400">
                 Handpicked NFTs celebrating travel, cuisine, and lifestyle
               </p>
             </div>
@@ -126,16 +128,16 @@ export default function Home() {
         >
           <div className="flex items-center justify-between mb-8">
             <div>
-              <h2 className="text-4xl font-bold text-amber-900 mb-2">
+              <h2 className="text-4xl font-bold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent mb-2">
                 Latest Discoveries
               </h2>
-              <p className="text-amber-700">
+              <p className="text-gray-400">
                 Fresh additions to our marketplace
               </p>
             </div>
             <Link
               href="/explore"
-              className="text-amber-600 hover:text-amber-700 font-semibold text-lg card-hover"
+              className="text-amber-400 hover:text-amber-300 font-semibold text-lg card-hover"
             >
               Explore All →
             </Link>
@@ -143,8 +145,8 @@ export default function Home() {
 
           {loading ? (
             <div className="text-center py-20">
-              <div className="inline-block animate-spin rounded-full h-16 w-16 border-4 border-amber-200 border-t-amber-600"></div>
-              <p className="mt-6 text-amber-700 font-semibold">
+              <div className="inline-block animate-spin rounded-full h-16 w-16 border-4 border-slate-700 border-t-amber-600"></div>
+              <p className="mt-6 text-gray-400 font-semibold">
                 Discovering amazing NFTs...
               </p>
             </div>
@@ -166,13 +168,13 @@ export default function Home() {
               ))}
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border-2 border-amber-200 p-16 text-center shadow-lg">
-              <p className="text-amber-900 text-lg mb-4 font-semibold">
+            <div className="bg-slate-800 rounded-2xl border-2 border-amber-600 p-16 text-center shadow-lg">
+              <p className="text-amber-300 text-lg mb-4 font-semibold">
                 No NFTs available yet
               </p>
               <Link
                 href="/submit"
-                className="inline-block gradient-accent text-white px-6 py-3 rounded-lg font-semibold hover:shadow-lg card-hover"
+                className="inline-block bg-gradient-to-r from-amber-600 to-orange-500 text-white px-6 py-3 rounded-lg font-semibold hover:shadow-lg card-hover"
               >
                 Be the first to submit →
               </Link>
@@ -195,19 +197,19 @@ export default function Home() {
             <div
               key={idx}
               style={{ animationDelay: `${idx * 0.15}s` }}
-              className="bg-white rounded-2xl p-8 text-center shadow-lg card-hover border-2 border-amber-100 animate-slide-up"
+              className="bg-slate-800 rounded-2xl p-8 text-center shadow-lg card-hover border-2 border-amber-600 animate-slide-up"
             >
               <div className="text-5xl mb-3">{stat.icon}</div>
-              <div className="text-4xl font-bold text-amber-900 mb-2">
+              <div className="text-4xl font-bold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent mb-2">
                 {stat.number}
               </div>
-              <p className="text-amber-700 font-semibold">{stat.label}</p>
+              <p className="text-gray-400 font-semibold">{stat.label}</p>
             </div>
           ))}
         </div>
 
         {/* CTA Section */}
-        <div className="gradient-accent rounded-3xl p-12 md:p-16 text-center text-white shadow-2xl animate-pulse-glow">
+        <div className="bg-gradient-to-r from-amber-600 to-orange-500 rounded-3xl p-12 md:p-16 text-center text-white shadow-2xl animate-pulse-glow">
           <h2 className="text-4xl md:text-5xl font-bold mb-4">
             Ready to Explore?
           </h2>

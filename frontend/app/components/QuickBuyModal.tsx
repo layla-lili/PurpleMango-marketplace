@@ -202,6 +202,53 @@ export default function QuickBuyModal({
 
       setError(null);
       alert(`✅ Purchase successful! Signature: ${signature.slice(0, 20)}...`);
+
+      // Wait for blockchain to finalize, then refresh balance with aggressive retry
+      console.log("💤 Waiting 2 seconds for blockchain finalization...");
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+
+      // Fetch balance directly to verify change
+      console.log("🔍 Fetching fresh balance directly...");
+      try {
+        const freshBalance = await connection.getBalance(
+          publicKey,
+          "finalized",
+        );
+        const freshBalanceSOL = freshBalance / 1e9;
+        console.log(
+          `📊 Fresh balance from blockchain: ${freshBalanceSOL.toFixed(4)} SOL`,
+        );
+      } catch (balErr) {
+        console.error("❌ Failed to fetch fresh balance:", balErr);
+      }
+
+      console.log("🔄 Refreshing wallet balance with UI update...");
+      let refreshed = false;
+      for (let attempt = 0; attempt < 7; attempt++) {
+        try {
+          console.log(`📍 Refresh attempt ${attempt + 1}/7...`);
+          if ((window as any).__refreshWalletBalance) {
+            await (window as any).__refreshWalletBalance();
+            console.log(`✅ Refresh function called successfully`);
+            refreshed = true;
+            break;
+          } else {
+            console.warn("⚠️  __refreshWalletBalance not available on window");
+          }
+        } catch (err) {
+          console.error(`❌ Refresh attempt ${attempt + 1} error:`, err);
+        }
+        if (attempt < 6) {
+          await new Promise((resolve) => setTimeout(resolve, 800));
+        }
+      }
+
+      if (!refreshed) {
+        console.warn(
+          "⚠️ Balance refresh function unavailable. Opening wallet to check manually.",
+        );
+      }
+
       setLoading(false);
       onClose();
       onSuccess?.();

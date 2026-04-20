@@ -154,16 +154,16 @@ export default function PortfolioPage() {
 
   if (!publicKey) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
         <Header />
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <div className="text-center py-12 bg-white rounded-lg shadow">
-            <p className="text-gray-600 text-lg mb-4">
+          <div className="text-center py-12 bg-slate-800 rounded-lg shadow border border-amber-600/30">
+            <p className="text-gray-300 text-lg mb-4">
               Please connect your wallet to view your portfolio
             </p>
             <Link
               href="/explore"
-              className="text-purple-600 hover:text-purple-700 font-semibold"
+              className="text-amber-400 hover:text-amber-300 font-semibold"
             >
               Continue exploring →
             </Link>
@@ -174,35 +174,35 @@ export default function PortfolioPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
       <Header />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         {/* Page Header */}
         <div className="mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-2">
+          <h1 className="text-4xl font-bold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent mb-2">
             My Portfolio
           </h1>
-          <p className="text-gray-600">View and manage your NFT collection</p>
+          <p className="text-gray-400">View and manage your NFT collection</p>
         </div>
 
         {/* Loading State */}
         {loading && (
           <div className="text-center py-12">
-            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
-            <p className="mt-4 text-gray-600">Loading your portfolio...</p>
+            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-amber-600"></div>
+            <p className="mt-4 text-gray-400">Loading your portfolio...</p>
           </div>
         )}
 
         {/* Empty State */}
         {!loading && nfts.length === 0 && (
-          <div className="text-center py-12 bg-white rounded-lg shadow">
-            <p className="text-gray-600 text-lg mb-4">
+          <div className="text-center py-12 bg-slate-800 rounded-lg shadow border border-amber-600/30">
+            <p className="text-gray-300 text-lg mb-4">
               You don't own any NFTs yet
             </p>
             <Link
               href="/explore"
-              className="text-purple-600 hover:text-purple-700 font-semibold"
+              className="text-amber-400 hover:text-amber-300 font-semibold"
             >
               Explore NFTs →
             </Link>
@@ -211,7 +211,7 @@ export default function PortfolioPage() {
 
         {/* Delete Error */}
         {deleteError && (
-          <div className="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+          <div className="mb-6 bg-red-900/30 border border-red-600/50 text-red-300 px-4 py-3 rounded-lg">
             ❌ {deleteError}
           </div>
         )}
@@ -220,15 +220,15 @@ export default function PortfolioPage() {
         {!loading && nfts.length > 0 && (
           <>
             <div className="mb-6 flex gap-4">
-              <div className="bg-white rounded-lg shadow p-4">
-                <p className="text-gray-600 text-sm">Total NFTs</p>
-                <p className="text-3xl font-bold text-purple-600">
+              <div className="bg-slate-800 rounded-lg shadow p-4 border border-amber-600/30">
+                <p className="text-gray-400 text-sm">Total NFTs</p>
+                <p className="text-3xl font-bold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent">
                   {nfts.length}
                 </p>
               </div>
-              <div className="bg-white rounded-lg shadow p-4">
-                <p className="text-gray-600 text-sm">Listed for Sale</p>
-                <p className="text-3xl font-bold text-purple-600">
+              <div className="bg-slate-800 rounded-lg shadow p-4 border border-amber-600/30">
+                <p className="text-gray-400 text-sm">Listed for Sale</p>
+                <p className="text-3xl font-bold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent">
                   {nfts.filter((n) => n.isListed).length}
                 </p>
               </div>
@@ -247,7 +247,7 @@ export default function PortfolioPage() {
                   />
                   <div className="absolute top-2 right-2 flex gap-2">
                     {nft.isListed && (
-                      <div className="bg-green-500 text-white px-3 py-1 rounded-full text-sm font-semibold">
+                      <div className="bg-green-600 text-white px-3 py-1 rounded-full text-sm font-semibold border border-green-500/50">
                         Listed
                       </div>
                     )}
@@ -259,7 +259,7 @@ export default function PortfolioPage() {
                           ? "Cancel listing first to delete"
                           : "Delete NFT"
                       }
-                      className="bg-red-500 hover:bg-red-600 disabled:bg-gray-400 text-white px-3 py-1 rounded-full text-sm font-semibold transition"
+                      className="bg-red-600 hover:bg-red-700 disabled:bg-slate-600 text-white px-3 py-1 rounded-full text-sm font-semibold transition border border-red-500/50"
                     >
                       {deleting === nft.mintAddress
                         ? "🗑️ Deleting..."

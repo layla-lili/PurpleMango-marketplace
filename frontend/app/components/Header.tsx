@@ -22,6 +22,35 @@ export default function Header() {
   const [balance, setBalance] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [bulkMintOpen, setBulkMintOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Expose refresh function globally for other components
+  useEffect(() => {
+    if (publicKey) {
+      (window as any).__refreshWalletBalance = async () => {
+        setRefreshing(true);
+        console.log("🔄 Starting manual balance refresh...");
+        try {
+          // Add small delay to ensure on-chain update
+          await new Promise((resolve) => setTimeout(resolve, 500));
+
+          const bal = await connection.getBalance(publicKey, "finalized");
+          const solBalance = bal / 1e9;
+          setBalance(solBalance);
+          console.log(
+            `✅ Balance refreshed: ${solBalance.toFixed(3)} SOL (finalized)`,
+          );
+
+          // Force UI update by triggering a re-render
+          (window as any).__lastBalanceUpdate = Date.now();
+        } catch (error) {
+          console.error("❌ Failed to refresh balance:", error);
+        } finally {
+          setRefreshing(false);
+        }
+      };
+    }
+  }, [publicKey, connection]);
 
   useEffect(() => {
     if (!publicKey) {
@@ -61,7 +90,9 @@ export default function Header() {
       if (isMounted) {
         const newBalance = account.lamports / 1e9;
         setBalance(newBalance);
-        console.log(`💰 Balance changed: ${newBalance.toFixed(3)} SOL`);
+        console.log(
+          `💰 Balance changed via subscription: ${newBalance.toFixed(3)} SOL`,
+        );
       }
     });
 
@@ -119,7 +150,9 @@ export default function Header() {
             {/* Wallet Connect Button & Balance & Admin */}
             <div className="flex items-center gap-4">
               {publicKey && balance !== null && (
-                <div className="text-sm font-semibold bg-white/20 px-3 py-1 rounded-full">
+                <div
+                  className={`text-sm font-semibold bg-white/20 px-3 py-1 rounded-full transition ${refreshing ? "animate-pulse" : ""}`}
+                >
                   <span className="text-white">
                     💰 {balance.toFixed(3)} SOL
                   </span>

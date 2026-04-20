@@ -169,30 +169,30 @@ export default function MintPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
       <Header />
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         {!publicKey ? (
-          <div className="bg-white rounded-lg shadow-lg p-8 text-center">
-            <p className="text-lg text-gray-600 mb-4">
+          <div className="bg-slate-800 rounded-lg shadow-lg p-8 text-center border border-amber-600/30">
+            <p className="text-lg text-gray-300 mb-4">
               Please connect your wallet to mint an NFT
             </p>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-400">
               Use the Connect button in the header to link your Solana wallet
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             {/* Form */}
-            <div className="bg-white rounded-lg shadow-lg p-8">
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">
+            <div className="bg-slate-800 rounded-lg shadow-lg p-8 border border-amber-600/30">
+              <h1 className="text-3xl font-bold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent mb-2">
                 Mint Your NFT
               </h1>
 
               {/* Info Box */}
-              <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                <p className="text-sm text-blue-900">
+              <div className="mb-6 p-4 bg-amber-600/20 border border-amber-600/50 rounded-lg">
+                <p className="text-sm text-amber-200">
                   <span className="font-semibold">💡 Temporary Minting:</span>{" "}
                   Currently creating local NFTs.
                   <span className="line-break"></span>
@@ -206,7 +206,7 @@ export default function MintPage() {
               <form onSubmit={handleMint} className="space-y-6">
                 {/* Name */}
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     NFT Name *
                   </label>
                   <input
@@ -215,14 +215,14 @@ export default function MintPage() {
                     value={formData.name}
                     onChange={handleInputChange}
                     placeholder="e.g., Meow Warrior #42"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                    className="w-full px-4 py-3 bg-slate-700 border border-amber-600/30 text-gray-200 rounded-lg focus:ring-2 focus:ring-amber-600 focus:border-transparent placeholder-gray-500"
                     required
                   />
                 </div>
 
                 {/* Description */}
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     Description
                   </label>
                   <textarea
@@ -231,13 +231,13 @@ export default function MintPage() {
                     onChange={handleInputChange}
                     placeholder="Describe your NFT..."
                     rows={4}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                    className="w-full px-4 py-3 bg-slate-700 border border-amber-600/30 text-gray-200 rounded-lg focus:ring-2 focus:ring-amber-600 focus:border-transparent placeholder-gray-500"
                   />
                 </div>
 
                 {/* Image URL */}
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     Image URL
                   </label>
                   <input
@@ -246,7 +246,7 @@ export default function MintPage() {
                     value={formData.imageUrl}
                     onChange={handleInputChange}
                     placeholder="https://example.com/image.png"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                    className="w-full px-4 py-3 bg-slate-700 border border-amber-600/30 text-gray-200 rounded-lg focus:ring-2 focus:ring-amber-600 focus:border-transparent placeholder-gray-500"
                   />
                   <p className="text-xs text-gray-500 mt-1">
                     Use Irys/Arweave URLs or public image URLs
@@ -255,14 +255,14 @@ export default function MintPage() {
 
                 {/* Collection */}
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
                     Collection / Category
                   </label>
                   <select
                     name="collection"
                     value={formData.collection}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                    className="w-full px-4 py-3 bg-slate-700 border border-amber-600/30 text-gray-200 rounded-lg focus:ring-2 focus:ring-amber-600 focus:border-transparent"
                   >
                     <option value="general">General Art</option>
                     <option value="tea_art">Tea Art</option>
@@ -271,7 +271,7 @@ export default function MintPage() {
                     <option value="art">Digital Art</option>
                     <option value="other">Other</option>
                   </select>
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-xs text-gray-400 mt-1">
                     Choose a category for better organization and filtering
                   </p>
                 </div>
@@ -279,7 +279,7 @@ export default function MintPage() {
                 {/* Suggested Attributes Section */}
                 {suggestedAttributes.length > 0 && (
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-3">
+                    <label className="block text-sm font-medium text-gray-300 mb-3">
                       💡 Suggested Attributes for {formData.collection}
                     </label>
                     <div className="space-y-3">
@@ -287,15 +287,15 @@ export default function MintPage() {
                         (preset: AttributePreset, idx: number) => (
                           <div
                             key={idx}
-                            className="p-3 bg-blue-50 border border-blue-200 rounded-lg"
+                            className="p-3 bg-amber-600/20 border border-amber-600/50 rounded-lg"
                           >
                             <div className="flex items-start justify-between mb-2">
                               <div>
-                                <p className="text-sm font-semibold text-blue-900">
+                                <p className="text-sm font-semibold text-amber-200">
                                   {preset.trait_type}
                                 </p>
                                 {preset.description && (
-                                  <p className="text-xs text-blue-700">
+                                  <p className="text-xs text-amber-100/70">
                                     {preset.description}
                                   </p>
                                 )}
@@ -313,7 +313,7 @@ export default function MintPage() {
                                         value,
                                       )
                                     }
-                                    className="px-3 py-1 text-xs bg-white border border-blue-300 text-blue-700 rounded hover:bg-blue-100 transition"
+                                    className="px-3 py-1 text-xs bg-slate-700 border border-amber-600/50 text-amber-300 rounded hover:bg-amber-600/30 transition"
                                   >
                                     + {value}
                                   </button>
@@ -329,7 +329,7 @@ export default function MintPage() {
 
                 {/* Attributes */}
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-3">
+                  <label className="block text-sm font-medium text-gray-300 mb-3">
                     Attributes (Optional)
                   </label>
 
@@ -339,20 +339,20 @@ export default function MintPage() {
                       {attributes.map((attr, idx) => (
                         <div
                           key={idx}
-                          className="flex items-center justify-between bg-gray-50 p-3 rounded-lg border border-gray-200"
+                          className="flex items-center justify-between bg-slate-700 p-3 rounded-lg border border-amber-600/30"
                         >
                           <div>
-                            <p className="text-sm font-semibold text-gray-900">
+                            <p className="text-sm font-semibold text-gray-200">
                               {attr.trait_type}
                             </p>
-                            <p className="text-xs text-gray-600">
+                            <p className="text-xs text-gray-400">
                               {attr.value}
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => removeAttribute(idx)}
-                            className="text-red-500 hover:text-red-700 font-semibold"
+                            className="text-orange-400 hover:text-orange-500 font-semibold"
                           >
                             ✕
                           </button>
@@ -362,12 +362,12 @@ export default function MintPage() {
                   )}
 
                   {/* Add Custom Attribute Form */}
-                  <div className="space-y-2 border-t pt-3">
-                    <p className="text-xs text-gray-600 font-semibold">
+                  <div className="space-y-2 border-t border-slate-700 pt-3">
+                    <p className="text-xs text-gray-400 font-semibold">
                       Or add custom attributes
                     </p>
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">
+                      <label className="block text-xs font-medium text-gray-400 mb-1">
                         Trait Type (e.g., Rarity, Level, Class)
                       </label>
                       <input
@@ -380,7 +380,7 @@ export default function MintPage() {
                           )
                         }
                         placeholder="e.g., Rarity"
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                        className="w-full px-3 py-2 bg-slate-700 border border-amber-600/30 text-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-amber-600 focus:border-transparent placeholder-gray-500"
                         onKeyPress={(e) => {
                           if (e.key === "Enter") {
                             e.preventDefault();
@@ -391,7 +391,7 @@ export default function MintPage() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">
+                      <label className="block text-xs font-medium text-gray-400 mb-1">
                         Trait Value (e.g., Legendary, 42, Warrior)
                       </label>
                       <input
@@ -401,7 +401,7 @@ export default function MintPage() {
                           handleAttributeInputChange("value", e.target.value)
                         }
                         placeholder="e.g., Legendary"
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                        className="w-full px-3 py-2 bg-slate-700 border border-amber-600/30 text-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-amber-600 focus:border-transparent placeholder-gray-500"
                         onKeyPress={(e) => {
                           if (e.key === "Enter") {
                             e.preventDefault();
@@ -418,13 +418,13 @@ export default function MintPage() {
                         !attributeInput.trait_type.trim() ||
                         !attributeInput.value.trim()
                       }
-                      className="w-full px-3 py-2 border border-purple-600 text-purple-600 rounded-lg text-sm font-semibold hover:bg-purple-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                      className="w-full px-3 py-2 border border-amber-600/50 text-amber-300 rounded-lg text-sm font-semibold hover:bg-amber-600/20 disabled:opacity-50 disabled:cursor-not-allowed transition"
                     >
                       + Add Custom Attribute
                     </button>
                   </div>
 
-                  <p className="text-xs text-gray-500 mt-2">
+                  <p className="text-xs text-gray-400 mt-2">
                     {attributes.length === 0
                       ? "No attributes added yet"
                       : `${attributes.length} attribute${attributes.length !== 1 ? "s" : ""} added`}
@@ -433,7 +433,7 @@ export default function MintPage() {
 
                 {/* Error */}
                 {error && (
-                  <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg whitespace-pre-wrap text-sm">
+                  <div className="bg-red-900/30 border border-red-600/50 text-red-300 px-4 py-3 rounded-lg whitespace-pre-wrap text-sm">
                     <span className="font-semibold">❌ </span>
                     {error}
                   </div>
@@ -443,7 +443,7 @@ export default function MintPage() {
                 <button
                   type="submit"
                   disabled={minting || !formData.name.trim()}
-                  className="w-full bg-purple-600 text-white py-3 rounded-lg font-semibold hover:bg-purple-700 disabled:bg-gray-400 transition"
+                  className="w-full bg-gradient-to-r from-amber-600 to-orange-500 text-white py-3 rounded-lg font-semibold hover:from-amber-700 hover:to-orange-600 disabled:opacity-50 transition"
                 >
                   {minting ? "⏳ Minting..." : "✨ Mint NFT"}
                 </button>
@@ -452,16 +452,16 @@ export default function MintPage() {
 
             {/* Preview */}
             <div>
-              <div className="bg-white rounded-lg shadow-lg overflow-hidden sticky top-20">
+              <div className="bg-slate-800 rounded-lg shadow-lg overflow-hidden sticky top-20 border border-amber-600/30">
                 <div className="p-8">
-                  <h2 className="text-lg font-semibold text-gray-900 mb-4">
+                  <h2 className="text-lg font-semibold text-gray-200 mb-4">
                     Preview
                   </h2>
 
                   {/* Image Preview */}
                   {preview && !imageLoadError ? (
                     <div className="mb-6">
-                      <div className="relative w-full aspect-square bg-gray-200 rounded-lg overflow-hidden">
+                      <div className="relative w-full aspect-square bg-slate-700 rounded-lg overflow-hidden">
                         <img
                           src={preview}
                           alt="NFT Preview"
@@ -472,7 +472,7 @@ export default function MintPage() {
                       </div>
                     </div>
                   ) : (
-                    <div className="w-full aspect-square bg-gradient-to-br from-purple-200 to-pink-200 rounded-lg flex items-center justify-center mb-6 text-gray-500 text-center px-4">
+                    <div className="w-full aspect-square bg-gradient-to-br from-amber-600/20 to-orange-600/20 rounded-lg flex items-center justify-center mb-6 text-gray-400 text-center px-4 border border-amber-600/30">
                       {imageLoadError ? "❌ Failed to load image" : "No image"}
                     </div>
                   )}
@@ -480,22 +480,22 @@ export default function MintPage() {
                   {/* Preview Details */}
                   <div className="space-y-4">
                     <div>
-                      <p className="text-sm text-gray-600">Name</p>
-                      <p className="text-lg font-semibold text-gray-900">
+                      <p className="text-sm text-gray-400">Name</p>
+                      <p className="text-lg font-semibold text-gray-200">
                         {formData.name || "Your NFT"}
                       </p>
                     </div>
 
                     {formData.description && (
                       <div>
-                        <p className="text-sm text-gray-600">Description</p>
-                        <p className="text-gray-700">{formData.description}</p>
+                        <p className="text-sm text-gray-400">Description</p>
+                        <p className="text-gray-300">{formData.description}</p>
                       </div>
                     )}
 
                     <div>
-                      <p className="text-sm text-gray-600">Owner</p>
-                      <p className="text-xs font-mono text-gray-700 break-all">
+                      <p className="text-sm text-gray-400">Owner</p>
+                      <p className="text-xs font-mono text-amber-300 break-all">
                         {publicKey.toString().slice(0, 8)}...
                         {publicKey.toString().slice(-8)}
                       </p>
@@ -503,17 +503,19 @@ export default function MintPage() {
 
                     {attributes.length > 0 && (
                       <div>
-                        <p className="text-sm text-gray-600">Attributes</p>
+                        <p className="text-sm text-gray-400">Attributes</p>
                         <div className="mt-2 space-y-2">
                           {attributes.map((attr, idx) => (
                             <div
                               key={idx}
-                              className="text-xs bg-gray-100 px-3 py-2 rounded"
+                              className="text-xs bg-slate-700 px-3 py-2 rounded border border-amber-600/30"
                             >
-                              <span className="font-semibold">
+                              <span className="font-semibold text-amber-300">
                                 {attr.trait_type}:
                               </span>{" "}
-                              {attr.value}
+                              <span className="text-gray-300">
+                                {attr.value}
+                              </span>
                             </div>
                           ))}
                         </div>
