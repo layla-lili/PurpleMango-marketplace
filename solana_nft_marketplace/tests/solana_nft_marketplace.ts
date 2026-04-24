@@ -28,6 +28,19 @@ describe("solana_nft_marketplace", () => {
   let buyerTokenAccount: PublicKey;
   let marketplacePda: PublicKey;
 
+  function expectAnchorError(error: unknown, expectedMessage: string) {
+    const anchorError = error as {
+      error?: {
+        errorMessage?: string;
+      };
+      message?: string;
+    };
+
+    expect(anchorError.error?.errorMessage ?? anchorError.message).to.contain(
+      expectedMessage,
+    );
+  }
+
   it("Initializes marketplace successfully", async () => {
     [marketplacePda] = PublicKey.findProgramAddressSync(
       [Buffer.from("marketplace")],
@@ -61,8 +74,8 @@ describe("solana_nft_marketplace", () => {
         })
         .rpc();
       expect.fail("Expected duplicate initialize to fail");
-    } catch (_) {
-      expect(true).to.equal(true);
+    } catch (error) {
+      expectAnchorError(error, "seeds constraint was violated");
     }
   });
 
@@ -131,8 +144,8 @@ describe("solana_nft_marketplace", () => {
         })
         .rpc();
       expect.fail("Expected zero-price listing to fail");
-    } catch (_) {
-      expect(true).to.equal(true);
+    } catch (error) {
+      expectAnchorError(error, "Price must be greater than 0");
     }
   });
 
@@ -314,8 +327,8 @@ describe("solana_nft_marketplace", () => {
         .signers([attacker])
         .rpc();
       expect.fail("Expected unauthorized cancel to fail");
-    } catch (_) {
-      expect(true).to.equal(true);
+    } catch (error) {
+      expectAnchorError(error, "Only the lister can cancel this listing");
     }
   });
 
@@ -348,8 +361,8 @@ describe("solana_nft_marketplace", () => {
         .signers([secondBuyer])
         .rpc();
       expect.fail("Expected buy on inactive listing to fail");
-    } catch (_) {
-      expect(true).to.equal(true);
+    } catch (error) {
+      expectAnchorError(error, "Listing is not active");
     }
   });
 });

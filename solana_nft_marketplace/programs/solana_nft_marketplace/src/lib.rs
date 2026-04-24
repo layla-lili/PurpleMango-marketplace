@@ -58,7 +58,7 @@ pub mod solana_nft_marketplace {
 
     // TODO (recommended hardening):
     // - require listing.seller == seller.key()
-    require!(listing.seller == ctx.accounts.seller.key(), MarketplaceError::UnauthorizedCancel);
+    require!(listing.seller == ctx.accounts.seller.key(), MarketplaceError::InvalidListingSeller);
     // - require listing.nft_mint == nft_mint.key()
     require!(listing.nft_mint == ctx.accounts.nft_mint.key(), MarketplaceError::ListingMintMismatch);
     // - add marketplace fee transfer once marketplace account is added
@@ -269,6 +269,8 @@ pub enum MarketplaceError {
     InvalidFeeBps,
     #[msg("Only the lister can cancel this listing")]
     UnauthorizedCancel,
+    #[msg("Listing seller does not match provided seller account")]
+    InvalidListingSeller,
     #[msg("Listing mint does not match provided mint account")]
     ListingMintMismatch,
 }
