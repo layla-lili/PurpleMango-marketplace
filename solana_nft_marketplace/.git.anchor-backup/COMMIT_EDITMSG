@@ -1,0 +1,5 @@
+1. `anchor test` green.
+2. No unresolved Anchor safety lint warnings.
+3. Instructions stable: `initialize_marketplace`, `list_nft`, `buy_nft`, `cancel_listing`.
+4. Events emitted for list/buy/cancel.
+5. IDL regenerated and consumed by tests without manual hacks.

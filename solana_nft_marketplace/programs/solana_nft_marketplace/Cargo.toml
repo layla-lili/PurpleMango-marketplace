@@ -1,0 +1,18 @@
+[package]
+name = "solana_nft_marketplace"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "solana_nft_marketplace"
+
+[features]
+default = []
+# Ensure idl-build is here for the generator
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+
+[dependencies]
+# Matching versions 0.32.1
+anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
+anchor-spl = { version = "0.32.1", features = ["token", "associated_token"] }
