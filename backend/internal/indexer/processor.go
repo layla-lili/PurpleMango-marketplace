@@ -12,13 +12,15 @@ type Processor struct {
 	nftListedHandler        handlers.NFTListedHandler
 	nftSoldHandler          handlers.NFTSoldHandler
 	listingCancelledHandler handlers.ListingCancelledHandler
+	checkpoint              *Checkpoint
 }
 
-func NewProcessor() *Processor {
+func NewProcessor(checkpoint *Checkpoint) *Processor {
 	return &Processor{
 		nftListedHandler:        handlers.NFTListedHandler{},
 		nftSoldHandler:          handlers.NFTSoldHandler{},
 		listingCancelledHandler: handlers.ListingCancelledHandler{},
+		checkpoint:              checkpoint,
 	}
 }
 
@@ -50,6 +52,8 @@ func (p *Processor) Run(ctx context.Context, logs <-chan RawLog) error {
 			if err := p.dispatch(raw, event); err != nil {
 				return fmt.Errorf("dispatch event for signature %s: %w", raw.Signature, err)
 			}
+
+			p.checkpoint.Update(raw.Slot, raw.Signature)
 		}
 	}
 }
