@@ -38,3 +38,11 @@ func (c *Checkpoint) GetLastSignature() string {
 	defer c.mu.RUnlock()
 	return c.lastSignature
 }
+
+func (c *Checkpoint) loadFromDB(slot uint64, signature string, total int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lastSlot = slot
+	c.lastSignature = signature
+	c.totalProcessed = total
+}

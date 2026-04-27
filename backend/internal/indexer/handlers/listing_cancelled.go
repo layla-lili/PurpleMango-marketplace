@@ -1,11 +1,18 @@
 package handlers
 
 import (
+	"backend/internal/indexer/models"
 	"fmt"
 	"log"
 )
 
-type ListingCancelledHandler struct{}
+type ListingCancelledHandler struct {
+	db *models.Database
+}
+
+func NewListingCancelledHandler(db *models.Database) ListingCancelledHandler {
+	return ListingCancelledHandler{db: db}
+}
 
 func (h ListingCancelledHandler) Handle(event EventRecord) error {
 	if event.EventName != "ListingCancelled" {
@@ -26,6 +33,21 @@ func (h ListingCancelledHandler) Handle(event EventRecord) error {
 		event.Seller,
 	)
 
-	// TODO: replace log with persistent listing status update.
+	// Mark listing as cancelled
+	if err := h.db.CancelListing(event.Mint, event.Signature, event.Slot); err != nil {
+		log.Printf("error cancelling listing: %v", err)
+		return err
+	}
+
+	// Log raw event for audit trail
+	eventData := models.JSONB{
+		"mint":   event.Mint,
+		"seller": event.Seller,
+	}
+	if err := h.db.LogEvent(event.EventName, event.Signature, event.Slot, eventData); err != nil {
+		log.Printf("error logging event: %v", err)
+		return err
+	}
+
 	return nil
 }

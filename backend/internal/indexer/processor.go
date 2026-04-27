@@ -2,6 +2,7 @@ package indexer
 
 import (
 	"backend/internal/indexer/handlers"
+	"backend/internal/indexer/models"
 	"context"
 	"errors"
 	"fmt"
@@ -13,14 +14,16 @@ type Processor struct {
 	nftSoldHandler          handlers.NFTSoldHandler
 	listingCancelledHandler handlers.ListingCancelledHandler
 	checkpoint              *Checkpoint
+	db                      *models.Database
 }
 
-func NewProcessor(checkpoint *Checkpoint) *Processor {
+func NewProcessor(db *models.Database, checkpoint *Checkpoint) *Processor {
 	return &Processor{
-		nftListedHandler:        handlers.NFTListedHandler{},
-		nftSoldHandler:          handlers.NFTSoldHandler{},
-		listingCancelledHandler: handlers.ListingCancelledHandler{},
+		nftListedHandler:        handlers.NewNFTListedHandler(db),
+		nftSoldHandler:          handlers.NewNFTSoldHandler(db),
+		listingCancelledHandler: handlers.NewListingCancelledHandler(db),
 		checkpoint:              checkpoint,
+		db:                      db,
 	}
 }
 
@@ -54,6 +57,13 @@ func (p *Processor) Run(ctx context.Context, logs <-chan RawLog) error {
 			}
 
 			p.checkpoint.Update(raw.Slot, raw.Signature)
+
+			// Persist checkpoint to database
+			slot, sig, total := p.checkpoint.Get()
+			if err := p.db.UpdateCheckpoint(slot, sig, total); err != nil {
+				log.Printf("error persisting checkpoint: %v", err)
+				// Don't fail on checkpoint error, continue processing
+			}
 		}
 	}
 }

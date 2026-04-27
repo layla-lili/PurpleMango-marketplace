@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"backend/internal/indexer/models"
 	"context"
 	"fmt"
 	"log"
@@ -23,12 +24,26 @@ func (i *Indexer) Start(ctx context.Context) error {
 
 	log.Printf("indexer starting: program=%s rpc=%s ws=%s", i.config.ProgramID, i.config.RPCURL, i.config.WSURL)
 
+	// Initialize database
+	db, err := models.NewDatabase(i.config.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("initialize database: %w", err)
+	}
+	defer db.Close()
+
 	// Parse program ID
 	programID := solana.MustPublicKeyFromBase58(i.config.ProgramID)
 
 	checkpoint := NewCheckpoint()
+
+	// Load checkpoint from database if it exists
+	if slot, sig, total, err := db.GetLastCheckpoint(); err == nil && slot > 0 {
+		log.Printf("loaded checkpoint from database: slot=%d sig=%s total=%d", slot, sig, total)
+		checkpoint.loadFromDB(slot, sig, total)
+	}
+
 	logsCh := make(chan RawLog, 256)
-	processor := NewProcessor(checkpoint)
+	processor := NewProcessor(db, checkpoint)
 	listener := NewListener(i.config.WSURL)
 	poller := NewPoller(i.config.RPCURL, programID, checkpoint)
 
@@ -67,8 +82,5 @@ func (i *Indexer) Start(ctx context.Context) error {
 		return nil
 	}
 
-	// Phase 3 scaffold:
-	// - route decoded events to handlers
-	// - persist idempotently to storage
 	return nil
 }

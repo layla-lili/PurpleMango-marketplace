@@ -10,15 +10,15 @@ import (
 )
 
 type Poller struct {
-	rpcURL    string
-	programID solana.PublicKey
+	rpcURL     string
+	programID  solana.PublicKey
 	checkpoint *Checkpoint
 }
 
 func NewPoller(rpcURL string, programID solana.PublicKey, checkpoint *Checkpoint) *Poller {
 	return &Poller{
-		rpcURL:    rpcURL,
-		programID: programID,
+		rpcURL:     rpcURL,
+		programID:  programID,
 		checkpoint: checkpoint,
 	}
 }

@@ -1,11 +1,18 @@
 package handlers
 
 import (
+	"backend/internal/indexer/models"
 	"fmt"
 	"log"
 )
 
-type NFTSoldHandler struct{}
+type NFTSoldHandler struct {
+	db *models.Database
+}
+
+func NewNFTSoldHandler(db *models.Database) NFTSoldHandler {
+	return NFTSoldHandler{db: db}
+}
 
 func (h NFTSoldHandler) Handle(event EventRecord) error {
 	if event.EventName != "NFTSold" {
@@ -28,6 +35,23 @@ func (h NFTSoldHandler) Handle(event EventRecord) error {
 		event.Price,
 	)
 
-	// TODO: replace log with transactional listing close + sale history insert.
+	// Complete sale transactionally
+	if err := h.db.CompleteSale(event.Mint, event.Buyer, event.Seller, event.Price, event.Signature, event.Slot); err != nil {
+		log.Printf("error completing sale: %v", err)
+		return err
+	}
+
+	// Log raw event for audit trail
+	eventData := models.JSONB{
+		"mint":   event.Mint,
+		"buyer":  event.Buyer,
+		"seller": event.Seller,
+		"price":  event.Price,
+	}
+	if err := h.db.LogEvent(event.EventName, event.Signature, event.Slot, eventData); err != nil {
+		log.Printf("error logging event: %v", err)
+		return err
+	}
+
 	return nil
 }
