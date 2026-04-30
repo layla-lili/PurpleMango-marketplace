@@ -26,17 +26,19 @@ type NFTListedEvent struct {
 func (e NFTListedEvent) EventName() string { return "NFTListed" }
 
 type NFTSoldEvent struct {
-	Mint   solana.PublicKey
-	Buyer  solana.PublicKey
-	Seller solana.PublicKey
-	Price  uint64
+	Mint    solana.PublicKey
+	Buyer   solana.PublicKey
+	Seller  solana.PublicKey
+	Price   uint64
+	Listing solana.PublicKey
 }
 
 func (e NFTSoldEvent) EventName() string { return "NFTSold" }
 
 type ListingCancelledEvent struct {
-	Mint   solana.PublicKey
-	Seller solana.PublicKey
+    Mint    solana.PublicKey
+    Seller  solana.PublicKey
+    Listing solana.PublicKey  // 
 }
 
 func (e ListingCancelledEvent) EventName() string { return "ListingCancelled" }
@@ -159,22 +161,23 @@ func decodeNFTSold(body []byte) (NFTSoldEvent, error) {
 	if err != nil {
 		return NFTSoldEvent{}, fmt.Errorf("decode NFTSold price: %w", err)
 	}
+	listing, err := readPubkey(reader)
+	if err != nil {
+		return NFTSoldEvent{}, fmt.Errorf("decode NFTSold listing: %w", err)
+	}
 
-	return NFTSoldEvent{Mint: mint, Buyer: buyer, Seller: seller, Price: price}, nil
+	return NFTSoldEvent{Mint: mint, Buyer: buyer, Seller: seller, Price: price, Listing: listing}, nil
 }
 
 func decodeListingCancelled(body []byte) (ListingCancelledEvent, error) {
-	reader := bytes.NewReader(body)
-	mint, err := readPubkey(reader)
-	if err != nil {
-		return ListingCancelledEvent{}, fmt.Errorf("decode ListingCancelled mint: %w", err)
-	}
-	seller, err := readPubkey(reader)
-	if err != nil {
-		return ListingCancelledEvent{}, fmt.Errorf("decode ListingCancelled seller: %w", err)
-	}
-
-	return ListingCancelledEvent{Mint: mint, Seller: seller}, nil
+    reader := bytes.NewReader(body)
+    mint, err := readPubkey(reader)
+    if err != nil { return ListingCancelledEvent{}, err }
+    seller, err := readPubkey(reader)
+    if err != nil { return ListingCancelledEvent{}, err }
+    listing, err := readPubkey(reader)  // add this
+    if err != nil { return ListingCancelledEvent{}, err }
+    return ListingCancelledEvent{Mint: mint, Seller: seller, Listing: listing}, nil
 }
 
 func readPubkey(reader *bytes.Reader) (solana.PublicKey, error) {

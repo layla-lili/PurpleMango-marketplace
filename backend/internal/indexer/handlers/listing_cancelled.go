@@ -26,11 +26,12 @@ func (h ListingCancelledHandler) Handle(event EventRecord) error {
 	}
 
 	log.Printf(
-		"handle ListingCancelled: sig=%s slot=%d mint=%s seller=%s",
+		"handle ListingCancelled: sig=%s slot=%d mint=%s seller=%s listing=%s",
 		event.Signature,
 		event.Slot,
 		event.Mint,
 		event.Seller,
+		event.Listing,
 	)
 
 	// Mark listing as cancelled
@@ -41,8 +42,9 @@ func (h ListingCancelledHandler) Handle(event EventRecord) error {
 
 	// Log raw event for audit trail
 	eventData := models.JSONB{
-		"mint":   event.Mint,
-		"seller": event.Seller,
+		"mint":    event.Mint,
+		"seller":  event.Seller,
+		"listing": event.Listing,
 	}
 	if err := h.db.LogEvent(event.EventName, event.Signature, event.Slot, eventData); err != nil {
 		log.Printf("error logging event: %v", err)

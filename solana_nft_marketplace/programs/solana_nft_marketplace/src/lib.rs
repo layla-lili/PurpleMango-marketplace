@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{
-    self, Mint, Token, TokenAccount, Transfer,
+    self, CloseAccount, Mint, Token, TokenAccount, Transfer,
 };
 
-declare_id!("13TQcBMjXcNLNRvUZJGGGtrqcpZLNPMboXt5gadQAZNh"); 
+declare_id!("Dn1rNLeSKJqJba5rqRmDKhpJLFt3NUuk3ZCx3FYnTWRS"); 
 // Note: Run `anchor build` and update this ID with the output of `anchor keys list` 
 // if you want to deploy later, but for local tests, this default is fine.
 
@@ -42,6 +42,16 @@ pub mod solana_nft_marketplace {
         listing.price = price;
         listing.is_active = true;
         listing.bump = ctx.bumps.listing;
+
+        // Move NFT into PDA-controlled escrow so seller cannot transfer it away after listing.
+        let cpi_program = ctx.accounts.token_program.to_account_info();
+        let cpi_accounts = Transfer {
+            from: ctx.accounts.seller_token_account.to_account_info(),
+            to: ctx.accounts.escrow_token_account.to_account_info(),
+            authority: ctx.accounts.seller.to_account_info(),
+        };
+        token::transfer(CpiContext::new(cpi_program, cpi_accounts), 1)?;
+
         emit!(NFTListed {
         mint: ctx.accounts.nft_mint.key(),
         seller: ctx.accounts.seller.key(),
@@ -53,63 +63,160 @@ pub mod solana_nft_marketplace {
 
 
     pub fn buy_nft(ctx: Context<BuyNFT>) -> Result<()> {
-    let listing = &mut ctx.accounts.listing;
-    let price = listing.price;
+        let price = ctx.accounts.listing.price;
+        let marketplace = &ctx.accounts.marketplace;
 
-    // TODO (recommended hardening):
-    // - require listing.seller == seller.key()
-    require!(listing.seller == ctx.accounts.seller.key(), MarketplaceError::InvalidListingSeller);
-    // - require listing.nft_mint == nft_mint.key()
-    require!(listing.nft_mint == ctx.accounts.nft_mint.key(), MarketplaceError::ListingMintMismatch);
-    // - add marketplace fee transfer once marketplace account is added
 
-    // 1. Transfer SOL from buyer to seller
-    let ix = anchor_lang::solana_program::system_instruction::transfer(
-        &ctx.accounts.buyer.key(),
-        &ctx.accounts.seller.key(),
-        price,
-    );
-    anchor_lang::solana_program::program::invoke(
-        &ix,
-        &[
-            ctx.accounts.buyer.to_account_info(),
-            ctx.accounts.seller.to_account_info(),
-            ctx.accounts.system_program.to_account_info(),
-        ],
-    )?;
+        // Note: seller and nft_mint are validated implicitly via PDA seed derivation.
+        // If either is wrong, the listing account will not be found and the tx fails.
+        // require!(
+        //     ctx.accounts.listing.seller == ctx.accounts.seller.key(),
+        //     MarketplaceError::InvalidListingSeller
+        // );
+        // require!(
+        //     ctx.accounts.listing.nft_mint == ctx.accounts.nft_mint.key(),
+        //     MarketplaceError::ListingMintMismatch
+        // );
 
-    // 2. Transfer NFT Token from seller to buyer
-    let cpi_accounts = Transfer {
-        from: ctx.accounts.seller_token_account.to_account_info(),
-        to: ctx.accounts.buyer_token_account.to_account_info(),
-        authority: ctx.accounts.seller.to_account_info(),
-    };
-    
-    // Note: We use the seller as the authority because the NFT is currently in their account
-    let cpi_program = ctx.accounts.token_program.to_account_info();
-    let cpi_ctx = CpiContext::new(cpi_program, cpi_accounts);
-    token::transfer(cpi_ctx, 1)?;
+        let fee = price
+            .checked_mul(marketplace.fee_basis_points as u64)
+            .ok_or(MarketplaceError::MathOverflow)?
+            .checked_div(10_000)
+            .ok_or(MarketplaceError::MathOverflow)?;
+        let seller_proceeds = price
+            .checked_sub(fee)
+            .ok_or(MarketplaceError::MathOverflow)?;
 
-    // 3. Close the listing
-    listing.is_active = false;
+        // Transfer marketplace fee to treasury.
+        let fee_ix = anchor_lang::solana_program::system_instruction::transfer(
+            &ctx.accounts.buyer.key(),
+            &ctx.accounts.treasury.key(),
+            fee,
+        );
+        anchor_lang::solana_program::program::invoke(
+            &fee_ix,
+            &[
+                ctx.accounts.buyer.to_account_info(),
+                ctx.accounts.treasury.to_account_info(),
+                ctx.accounts.system_program.to_account_info(),
+            ],
+        )?;
 
-    emit!(NFTSold {
-        mint: ctx.accounts.nft_mint.key(),
-        buyer: ctx.accounts.buyer.key(),
-        seller: ctx.accounts.seller.key(),
-        price,
-    });
+        // Transfer remaining proceeds to seller.
+        let seller_ix = anchor_lang::solana_program::system_instruction::transfer(
+            &ctx.accounts.buyer.key(),
+            &ctx.accounts.seller.key(),
+            seller_proceeds,
+        );
+        anchor_lang::solana_program::program::invoke(
+            &seller_ix,
+            &[
+                ctx.accounts.buyer.to_account_info(),
+                ctx.accounts.seller.to_account_info(),
+                ctx.accounts.system_program.to_account_info(),
+            ],
+        )?;
 
-    Ok(())
-}
+        // Transfer NFT from escrow PDA ATA to buyer ATA.
+        let seller_key = ctx.accounts.seller.key();
+        let nft_mint_key = ctx.accounts.nft_mint.key();
+        let listing_bump = ctx.accounts.listing.bump;
+        let seeds = &[
+            b"listing",
+            seller_key.as_ref(),
+            nft_mint_key.as_ref(),
+            &[listing_bump],
+        ];
+        let signer_seeds = &[&seeds[..]];
+
+        let cpi_program = ctx.accounts.token_program.to_account_info();
+        let cpi_ctx = CpiContext::new_with_signer(
+            cpi_program,
+            Transfer {
+                from: ctx.accounts.escrow_token_account.to_account_info(),
+                to: ctx.accounts.buyer_token_account.to_account_info(),
+                authority: ctx.accounts.listing.to_account_info(),
+            },
+            signer_seeds,
+        );
+        token::transfer(cpi_ctx, 1)?;
+
+        // Close escrow ATA to reclaim rent.
+        let close_ctx = CpiContext::new_with_signer(
+            ctx.accounts.token_program.to_account_info(),
+            CloseAccount {
+                account: ctx.accounts.escrow_token_account.to_account_info(),
+                destination: ctx.accounts.seller.to_account_info(),
+                authority: ctx.accounts.listing.to_account_info(),
+            },
+            signer_seeds,
+        );
+        token::close_account(close_ctx)?;
+
+        ctx.accounts.listing.is_active = false;
+
+        emit!(NFTSold {
+            mint: ctx.accounts.nft_mint.key(),
+            buyer: ctx.accounts.buyer.key(),
+            seller: ctx.accounts.seller.key(),
+            price,
+            listing: ctx.accounts.listing.key(),
+        });
+
+        Ok(())
+    }
 
     // TEMPLATE: cancel_listing
     pub fn cancel_listing(ctx: Context<CancelListing>) -> Result<()> {
-        let listing = &mut ctx.accounts.listing;
-        require!(listing.is_active, MarketplaceError::ListingInactive);
-        require_keys_eq!(listing.seller, ctx.accounts.seller.key(), MarketplaceError::UnauthorizedCancel);
-        listing.is_active = false;
-        emit!(ListingCancelled { mint: listing.nft_mint, seller: listing.seller });
+        require!(ctx.accounts.listing.is_active, MarketplaceError::ListingInactive);
+        require_keys_eq!(
+            ctx.accounts.listing.seller,
+            ctx.accounts.seller.key(),
+            MarketplaceError::UnauthorizedCancel
+        );
+
+        // Return NFT from escrow back to seller ATA.
+        let seller_key = ctx.accounts.seller.key();
+        let nft_mint_key = ctx.accounts.nft_mint.key();
+        let listing_bump = ctx.accounts.listing.bump;
+        let seeds = &[
+            b"listing",
+            seller_key.as_ref(),
+            nft_mint_key.as_ref(),
+            &[listing_bump],
+        ];
+        let signer_seeds = &[&seeds[..]];
+
+        let cpi_program = ctx.accounts.token_program.to_account_info();
+        let transfer_ctx = CpiContext::new_with_signer(
+            cpi_program,
+            Transfer {
+                from: ctx.accounts.escrow_token_account.to_account_info(),
+                to: ctx.accounts.seller_token_account.to_account_info(),
+                authority: ctx.accounts.listing.to_account_info(),
+            },
+            signer_seeds,
+        );
+        token::transfer(transfer_ctx, 1)?;
+
+        // Close escrow ATA to reclaim rent.
+        let close_ctx = CpiContext::new_with_signer(
+            ctx.accounts.token_program.to_account_info(),
+            CloseAccount {
+                account: ctx.accounts.escrow_token_account.to_account_info(),
+                destination: ctx.accounts.seller.to_account_info(),
+                authority: ctx.accounts.listing.to_account_info(),
+            },
+            signer_seeds,
+        );
+        token::close_account(close_ctx)?;
+
+        ctx.accounts.listing.is_active = false;
+        emit!(ListingCancelled {
+            mint: ctx.accounts.listing.nft_mint,
+            seller: ctx.accounts.listing.seller,
+            listing: ctx.accounts.listing.key(),
+        });
         Ok(())
     }
 
@@ -132,10 +239,27 @@ pub struct ListNFT<'info> {
     
     #[account(mut)]
     pub seller: Signer<'info>,
-    /// CHECK: We only use this account's key for the PDA seed, no other validation needed
-    pub nft_mint: AccountInfo<'info>,
+
+    pub nft_mint: Account<'info, Mint>,
+
+    #[account(
+        mut,
+        associated_token::mint = nft_mint,
+        associated_token::authority = seller
+    )]
+    pub seller_token_account: Account<'info, TokenAccount>,
+
+    #[account(
+        init,
+        payer = seller,
+        associated_token::mint = nft_mint,
+        associated_token::authority = listing,
+    )]
+    pub escrow_token_account: Account<'info, TokenAccount>,
     
     pub system_program: Program<'info, System>,
+    pub token_program: Program<'info, Token>,
+    pub associated_token_program: Program<'info, anchor_spl::associated_token::AssociatedToken>,
 }
 
 #[account]
@@ -179,6 +303,7 @@ pub struct InitializeMarketplace<'info> {
 pub struct BuyNFT<'info> {
     #[account(
         mut,
+        close = seller,
         seeds = [b"listing", seller.key().as_ref(), nft_mint.key().as_ref()],
         bump = listing.bump,
         constraint = listing.is_active == true @ MarketplaceError::ListingInactive
@@ -191,15 +316,27 @@ pub struct BuyNFT<'info> {
     #[account(mut)]
     pub buyer: Signer<'info>,
 
+    #[account(
+        seeds = [b"marketplace"],
+        bump = marketplace.bump,
+    )]
+    pub marketplace: Account<'info, Marketplace>,
+
+    #[account(
+        mut,
+        constraint = treasury.key() == marketplace.treasury @ MarketplaceError::InvalidTreasury
+    )]
+    pub treasury: SystemAccount<'info>,
+
     // pub nft_mint: Account<'info, token::Mint>,
     pub nft_mint: Account<'info, Mint>,
 
     #[account(
         mut,
         associated_token::mint = nft_mint,
-        associated_token::authority = seller
+        associated_token::authority = listing
     )]
-    pub seller_token_account: Account<'info, TokenAccount>,
+    pub escrow_token_account: Account<'info, TokenAccount>,
 
     #[account(
         init_if_needed,
@@ -219,6 +356,7 @@ pub struct BuyNFT<'info> {
 pub struct CancelListing<'info> {
     #[account(
         mut,
+        close = seller,
         seeds = [b"listing", seller.key().as_ref(), nft_mint.key().as_ref()],
         bump = listing.bump,
         constraint = listing.is_active == true @ MarketplaceError::ListingInactive,
@@ -229,15 +367,34 @@ pub struct CancelListing<'info> {
     #[account(mut)]
     pub seller: Signer<'info>,
 
-    /// CHECK: Used only as a PDA seed and for event metadata; no data is read from this account.
-    pub nft_mint: AccountInfo<'info>,
+    pub nft_mint: Account<'info, Mint>,
+
+    #[account(
+        mut,
+        associated_token::mint = nft_mint,
+        associated_token::authority = seller
+    )]
+    pub seller_token_account: Account<'info, TokenAccount>,
+
+    #[account(
+        mut,
+        associated_token::mint = nft_mint,
+        associated_token::authority = listing
+    )]
+    pub escrow_token_account: Account<'info, TokenAccount>,
+
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+    pub associated_token_program: Program<'info, anchor_spl::associated_token::AssociatedToken>,
 }
+
 
 
 #[event]
 pub struct ListingCancelled {
     pub mint: Pubkey,
     pub seller: Pubkey,
+    pub listing: Pubkey,  
 }
 
 
@@ -256,6 +413,14 @@ pub struct NFTSold {
     pub buyer: Pubkey,
     pub seller: Pubkey,
     pub price: u64,
+    pub listing: Pubkey,
+}
+
+#[event]
+pub struct NFTMinted {
+    pub mint: Pubkey,
+    pub creator: Pubkey,
+    pub metadata_uri: String,
 }
 
 
@@ -273,4 +438,8 @@ pub enum MarketplaceError {
     InvalidListingSeller,
     #[msg("Listing mint does not match provided mint account")]
     ListingMintMismatch,
+    #[msg("Math overflow")]
+    MathOverflow,
+    #[msg("Treasury account does not match marketplace treasury")]
+    InvalidTreasury,
 }

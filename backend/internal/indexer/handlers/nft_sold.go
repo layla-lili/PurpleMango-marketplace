@@ -26,12 +26,13 @@ func (h NFTSoldHandler) Handle(event EventRecord) error {
 	}
 
 	log.Printf(
-		"handle NFTSold: sig=%s slot=%d mint=%s buyer=%s seller=%s price=%d",
+		"handle NFTSold: sig=%s slot=%d mint=%s buyer=%s seller=%s listing=%s price=%d",
 		event.Signature,
 		event.Slot,
 		event.Mint,
 		event.Buyer,
 		event.Seller,
+		event.Listing,
 		event.Price,
 	)
 
@@ -43,10 +44,11 @@ func (h NFTSoldHandler) Handle(event EventRecord) error {
 
 	// Log raw event for audit trail
 	eventData := models.JSONB{
-		"mint":   event.Mint,
-		"buyer":  event.Buyer,
-		"seller": event.Seller,
-		"price":  event.Price,
+		"mint":    event.Mint,
+		"buyer":   event.Buyer,
+		"seller":  event.Seller,
+		"listing": event.Listing,
+		"price":   event.Price,
 	}
 	if err := h.db.LogEvent(event.EventName, event.Signature, event.Slot, eventData); err != nil {
 		log.Printf("error logging event: %v", err)

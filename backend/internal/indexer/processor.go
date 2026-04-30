@@ -88,6 +88,7 @@ func (p *Processor) dispatch(raw RawLog, event Event) error {
 			Mint:      e.Mint.String(),
 			Buyer:     e.Buyer.String(),
 			Seller:    e.Seller.String(),
+			Listing:   e.Listing.String(),
 			Price:     e.Price,
 		})
 	case ListingCancelledEvent:
@@ -97,6 +98,7 @@ func (p *Processor) dispatch(raw RawLog, event Event) error {
 			Slot:      raw.Slot,
 			Mint:      e.Mint.String(),
 			Seller:    e.Seller.String(),
+			Listing:   e.Listing.String(),
 		})
 	default:
 		return fmt.Errorf("unsupported event type %T", event)
