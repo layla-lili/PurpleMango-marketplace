@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+:root {
+  --background: #0f0a1a;
+  --foreground: #f8f4ff;
+  --primary: #7c3aed;
+  --secondary: #f59e0b;
+  --surface: #1a1030;
+  --border-color: #2d1f4e;
+  --muted: #9585b8;
+  --success: #10b981;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-secondary: var(--secondary);
+  --color-surface: var(--surface);
+  --color-border: var(--border-color);
+  --color-muted: var(--muted);
+  --color-success: var(--success);
+
+  --font-sans: var(--font-inter);
+  --font-heading: var(--font-syne);
+  --font-mono: var(--font-jetbrains-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), Arial, sans-serif;
+  @apply antialiased;
+}
+
+.wallet-button {
+  background-color: var(--primary) !important;
+  color: #ffffff !important;
+  border-radius: 9999px !important;
+  height: 2.5rem !important;
+  padding-left: 1.5rem !important;
+  padding-right: 1.5rem !important;
+  font-family: var(--font-sans), Arial, sans-serif !important;
+  font-weight: 500 !important;
+  transition: background-color 150ms ease !important;
+}
+
+.wallet-button:hover {
+  background-color: color-mix(in srgb, var(--primary) 90%, black) !important;
+}

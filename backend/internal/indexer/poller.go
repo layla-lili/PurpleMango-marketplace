@@ -56,8 +56,12 @@ func (p *Poller) Start(ctx context.Context, out chan<- RawLog) error {
 				log.Printf("poller: get finalized slot failed: %v", err)
 				continue
 			}
-
+			if slot <= lastSlot {
+				continue // no gap, nothing to backfill
+			}
 			gap := slot - lastSlot
+
+		
 			if gap > 100 {
 				log.Printf(
 					"poller: detected large gap: last_processed=%d current_finalized=%d gap=%d",
