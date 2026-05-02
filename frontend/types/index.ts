@@ -20,6 +20,7 @@ export interface Listing {
   active: boolean;
   createdAt: string;
   updatedAt: string;
+  signature?: string;
   nft?: NFT;
 }
 

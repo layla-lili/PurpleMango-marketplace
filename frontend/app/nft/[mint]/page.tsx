@@ -2,6 +2,7 @@
 
 import React, { use } from "react";
 import Image from "next/image";
+import { useState } from "react";
 import useSWR from "swr";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { api } from "@/lib/api";
@@ -9,6 +10,8 @@ import { lamportsToSol, truncateAddress } from "@/lib/utils";
 import { UtilityBadge } from "@/components/nft/UtilityBadge";
 import NFTDetailLoading from "./loading";
 import { Listing, NFT } from "@/types";
+import { BuyModal } from "@/components/market/BuyModal";
+import { ListModal } from "@/components/market/ListModal";
 
 interface PageProps {
   params: Promise<{ mint: string }>;
@@ -18,6 +21,8 @@ export default function NFTDetailPage({ params }: PageProps) {
   // Extract params via React.use() unwrapping for Next.js app router
   const { mint } = use(params);
   const { publicKey } = useWallet();
+  const [showBuyModal, setShowBuyModal] = useState(false);
+  const [showListModal, setShowListModal] = useState(false);
 
   // Revalidate on focus to catch immediate ownership changes
   const { data: nftData, isLoading: isLoadingNFT } = useSWR<NFT>(
@@ -54,7 +59,8 @@ export default function NFTDetailPage({ params }: PageProps) {
   const isListed = !!listingData && listingData.active;
   const displayImage =
     nftData.image ||
-    "https://via.placeholder.com/800x800/1A1030/7C3AED?text=Purple+Mango";
+    "https://via.placeholder.com/800x800/1A1030/7C3AED?text=Purple%20Mango";
+  const imageAlt = nftData.name || "NFT Item";
   const mintedDate = nftData.createdAt
     ? new Date(nftData.createdAt).toLocaleDateString()
     : "Unknown";
@@ -67,7 +73,7 @@ export default function NFTDetailPage({ params }: PageProps) {
           <div className="rounded-2xl overflow-hidden border border-border-color bg-surface w-full aspect-square relative shadow-[0_0_40px_rgba(124,58,237,0.1)]">
             <Image
               src={displayImage}
-              alt={nftData.name}
+              alt={imageAlt}
               fill
               className="object-cover"
             />
@@ -133,7 +139,10 @@ export default function NFTDetailPage({ params }: PageProps) {
                     Cancel Listing
                   </button>
                 ) : (
-                  <button className="w-full rounded-full bg-secondary hover:bg-secondary/90 px-6 py-4 font-bold text-background transition-colors text-lg">
+                  <button
+                    onClick={() => setShowBuyModal(true)}
+                    className="w-full rounded-full bg-secondary hover:bg-secondary/90 px-6 py-4 font-bold text-background transition-colors text-lg"
+                  >
                     Buy Now
                   </button>
                 )}
@@ -144,7 +153,10 @@ export default function NFTDetailPage({ params }: PageProps) {
                   Not currently for sale
                 </span>
                 {isOwner && (
-                  <button className="w-full rounded-full bg-primary hover:bg-primary/90 px-6 py-4 font-bold text-white transition-colors">
+                  <button
+                    onClick={() => setShowListModal(true)}
+                    className="w-full rounded-full bg-primary hover:bg-primary/90 px-6 py-4 font-bold text-white transition-colors"
+                  >
                     List for Sale
                   </button>
                 )}
@@ -153,6 +165,20 @@ export default function NFTDetailPage({ params }: PageProps) {
           </div>
         </div>
       </div>
+
+      {listingData ? (
+        <BuyModal
+          listing={listingData}
+          open={showBuyModal}
+          onClose={() => setShowBuyModal(false)}
+        />
+      ) : null}
+
+      <ListModal
+        mint={mint}
+        open={showListModal}
+        onClose={() => setShowListModal(false)}
+      />
     </div>
   );
 }

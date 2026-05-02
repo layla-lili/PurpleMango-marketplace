@@ -6,6 +6,82 @@ const getHeaders = () => ({
 
 type JsonBody = Record<string, unknown>;
 
+type RawListing = {
+  ID?: number | string;
+  Mint?: string;
+  Seller?: string;
+  Price?: number | string;
+  Signature?: string;
+  Slot?: number | string;
+  ListedAt?: string;
+  Active?: boolean;
+  CreatedAt?: string;
+  UpdatedAt?: string;
+  DeletedAt?: string | null;
+  id?: number | string;
+  mint?: string;
+  seller?: string;
+  price?: number | string;
+  signature?: string;
+  slot?: number | string;
+  listedAt?: string;
+  active?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  deletedAt?: string | null;
+};
+
+type RawSale = {
+  ID?: number | string;
+  Mint?: string;
+  Buyer?: string;
+  Seller?: string;
+  Price?: number | string;
+  Signature?: string;
+  Slot?: number | string;
+  SoldAt?: string;
+  CreatedAt?: string;
+  UpdatedAt?: string;
+  DeletedAt?: string | null;
+  id?: number | string;
+  mint?: string;
+  buyer?: string;
+  seller?: string;
+  price?: number | string;
+  signature?: string;
+  slot?: number | string;
+  soldAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  deletedAt?: string | null;
+};
+
+const toNumber = (value?: number | string) =>
+  typeof value === "string" ? Number(value) : value ?? 0;
+
+const normalizeListing = (listing: RawListing) => ({
+  id: String(listing.ID ?? listing.id ?? listing.Signature ?? listing.signature ?? listing.Mint ?? listing.mint ?? ""),
+  mint: listing.Mint ?? listing.mint ?? "",
+  seller: listing.Seller ?? listing.seller ?? "",
+  price: toNumber(listing.Price ?? listing.price),
+  active: listing.Active ?? listing.active ?? false,
+  createdAt: listing.CreatedAt ?? listing.createdAt ?? "",
+  updatedAt: listing.UpdatedAt ?? listing.updatedAt ?? "",
+  nft: undefined,
+  signature: listing.Signature ?? listing.signature ?? "",
+});
+
+const normalizeSale = (sale: RawSale) => ({
+  id: String(sale.ID ?? sale.id ?? sale.Signature ?? sale.signature ?? sale.Mint ?? sale.mint ?? ""),
+  mint: sale.Mint ?? sale.mint ?? "",
+  seller: sale.Seller ?? sale.seller ?? "",
+  buyer: sale.Buyer ?? sale.buyer ?? "",
+  price: toNumber(sale.Price ?? sale.price),
+  signature: sale.Signature ?? sale.signature ?? "",
+  createdAt: sale.CreatedAt ?? sale.createdAt ?? sale.SoldAt ?? sale.soldAt ?? "",
+  nft: undefined,
+});
+
 export const api = {
   // Listings
   getListings: async (params?: Record<string, string>) => {
@@ -17,7 +93,15 @@ export const api = {
     }
     const res = await fetch(url.toString(), { headers: getHeaders() });
     if (!res.ok) throw new Error("Failed to fetch listings");
-    return res.json();
+    const data = await res.json();
+    return {
+      ...data,
+      listings: Array.isArray(data.listings)
+        ? data.listings.map(normalizeListing)
+        : [],
+      count: data.count ?? data.total ?? 0,
+      total: data.total ?? data.count ?? 0,
+    };
   },
 
   getListing: async (mint: string) => {
@@ -25,14 +109,19 @@ export const api = {
       headers: getHeaders(),
     });
     if (!res.ok) throw new Error("Failed to fetch listing");
-    return res.json();
+    return normalizeListing(await res.json());
   },
 
   // NFTs
   getNFT: async (mint: string) => {
     const res = await fetch(`${API}/nfts/${mint}`, { headers: getHeaders() });
     if (!res.ok) throw new Error("Failed to fetch NFT");
-    return res.json();
+    const data = await res.json();
+    return {
+      ...data,
+      listing: data.listing ? normalizeListing(data.listing) : null,
+      sales: Array.isArray(data.sales) ? data.sales.map(normalizeSale) : [],
+    };
   },
 
   submitNFT: async (body: JsonBody) => {
@@ -51,7 +140,17 @@ export const api = {
       headers: getHeaders(),
     });
     if (!res.ok) throw new Error("Failed to fetch portfolio");
-    return res.json();
+    const data = await res.json();
+    return {
+      ...data,
+      active_listings: Array.isArray(data.active_listings)
+        ? data.active_listings.map(normalizeListing)
+        : [],
+      purchases: Array.isArray(data.purchases)
+        ? data.purchases.map(normalizeSale)
+        : [],
+      sales: Array.isArray(data.sales) ? data.sales.map(normalizeSale) : [],
+    };
   },
 
   // Sales + Activity
@@ -64,7 +163,12 @@ export const api = {
     }
     const res = await fetch(url.toString(), { headers: getHeaders() });
     if (!res.ok) throw new Error("Failed to fetch sales");
-    return res.json();
+    const data = await res.json();
+    return {
+      ...data,
+      sales: Array.isArray(data.sales) ? data.sales.map(normalizeSale) : [],
+      count: data.count ?? data.total ?? 0,
+    };
   },
 
   getStats: async () => {
@@ -84,13 +188,19 @@ export const api = {
     return res.json();
   },
 
-  generateMetadata: async (image: string) => {
+  generateMetadata: async (body: { image: string; prompt?: string }) => {
     const res = await fetch(`${API}/ai/generate-metadata`, {
       method: "POST",
       headers: getHeaders(),
-      body: JSON.stringify({ image }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error("Failed to generate metadata");
+    return res.json();
+  },
+
+  aiHealth: async () => {
+    const res = await fetch(`${API}/ai/health`, { headers: getHeaders() });
+    if (!res.ok) throw new Error("Failed to fetch AI health");
     return res.json();
   },
 };

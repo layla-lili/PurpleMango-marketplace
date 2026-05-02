@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
+import { ConnectWalletButton } from "@/components/wallet/ConnectWalletButton";
 
 export function Header() {
   const pathname = usePathname();
@@ -42,7 +42,7 @@ export function Header() {
 
         {/* Wallet Button */}
         <div className="flex items-center space-x-4">
-          <WalletMultiButton className="wallet-button" />
+          <ConnectWalletButton className="wallet-button" />
         </div>
       </div>
     </header>

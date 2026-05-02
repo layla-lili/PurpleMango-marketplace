@@ -94,8 +94,11 @@ export function NFTGrid() {
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          {listings.map((listing) => (
-            <NFTCard key={listing.id} listing={listing} />
+          {listings.map((listing, index) => (
+            <NFTCard
+              key={listing.signature || listing.mint || String(index)}
+              listing={listing}
+            />
           ))}
         </div>
       )}

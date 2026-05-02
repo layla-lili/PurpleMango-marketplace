@@ -1,0 +1,225 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import useSWR from "swr";
+import { api } from "@/lib/api";
+
+type AIHealth = {
+  available: boolean;
+  base_url: string;
+  model: string;
+};
+
+type GeneratedImage = {
+  prompt: string;
+  image: string;
+  source: string;
+};
+
+type GeneratedMetadata = {
+  metadata: {
+    name?: string;
+    symbol?: string;
+    description?: string;
+    attributes?: Array<{ trait_type: string; value: string }>;
+  };
+  source: string;
+};
+
+export default function AIWeightedMintPage() {
+  const { data: aiHealth } = useSWR<AIHealth>(
+    "/ai/health",
+    () => api.aiHealth(),
+    {
+      refreshInterval: 30_000,
+      revalidateOnFocus: false,
+    },
+  );
+
+  const [prompt, setPrompt] = useState(
+    "A premium phygital mango sneaker with glowing gold accents and futuristic Solana energy",
+  );
+  const [imageResult, setImageResult] = useState<GeneratedImage | null>(null);
+  const [metadataResult, setMetadataResult] =
+    useState<GeneratedMetadata | null>(null);
+  const [busy, setBusy] = useState<"idle" | "image" | "metadata">("idle");
+  const [error, setError] = useState("");
+
+  const statusTone = aiHealth?.available ? "text-success" : "text-secondary";
+  const statusLabel = aiHealth?.available
+    ? "AI available locally"
+    : "AI unavailable, using fallback generation";
+
+  const canGenerateMetadata = useMemo(
+    () => !!imageResult?.image,
+    [imageResult],
+  );
+
+  const handleGenerateImage = async () => {
+    setBusy("image");
+    setError("");
+    try {
+      const result = (await api.generateImage(prompt)) as GeneratedImage;
+      setImageResult(result);
+      setMetadataResult(null);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to generate image.",
+      );
+    } finally {
+      setBusy("idle");
+    }
+  };
+
+  const handleGenerateMetadata = async () => {
+    if (!imageResult?.image) return;
+
+    setBusy("metadata");
+    setError("");
+    try {
+      const result = (await api.generateMetadata({
+        image: imageResult.image,
+        prompt,
+      })) as GeneratedMetadata;
+      setMetadataResult(result);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to generate metadata.",
+      );
+    } finally {
+      setBusy("idle");
+    }
+  };
+
+  return (
+    <div className="container mx-auto px-4 py-10 max-w-6xl">
+      <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <h1 className="font-heading text-4xl font-bold text-white">
+            AI Mint
+          </h1>
+          <p className="mt-2 text-muted">
+            Generate an image concept and metadata locally through the Go
+            backend.
+          </p>
+        </div>
+        <div
+          className={`rounded-full border border-border-color bg-surface px-4 py-2 text-sm font-medium ${statusTone}`}
+        >
+          {statusLabel}
+        </div>
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
+        <section className="rounded-3xl border border-border-color bg-surface p-6">
+          <label className="block space-y-2">
+            <span className="text-sm font-medium text-white">Prompt</span>
+            <textarea
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+              className="min-h-40 w-full rounded-2xl border border-border-color bg-background/30 px-4 py-3 text-white outline-none focus:border-primary"
+              placeholder="Describe the collectible you want to mint"
+            />
+          </label>
+
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={handleGenerateImage}
+              disabled={busy === "image" || prompt.trim().length === 0}
+              className="rounded-full bg-primary px-5 py-3 font-bold text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {busy === "image" ? "Generating image..." : "Generate Image"}
+            </button>
+            <button
+              type="button"
+              onClick={handleGenerateMetadata}
+              disabled={!canGenerateMetadata || busy === "metadata"}
+              className="rounded-full bg-secondary px-5 py-3 font-bold text-background transition-colors hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {busy === "metadata"
+                ? "Generating metadata..."
+                : "Generate Metadata"}
+            </button>
+          </div>
+
+          {error ? (
+            <div className="mt-6 rounded-2xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger">
+              {error}
+            </div>
+          ) : null}
+
+          {metadataResult?.metadata ? (
+            <div className="mt-6 rounded-2xl border border-border-color bg-background/20 p-5">
+              <h2 className="font-heading text-2xl font-bold text-white">
+                Generated Metadata
+              </h2>
+              <dl className="mt-4 space-y-3 text-sm">
+                <div className="flex items-start justify-between gap-4">
+                  <dt className="text-muted">Name</dt>
+                  <dd className="text-white text-right">
+                    {metadataResult.metadata.name}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-4">
+                  <dt className="text-muted">Symbol</dt>
+                  <dd className="text-white text-right">
+                    {metadataResult.metadata.symbol}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-4">
+                  <dt className="text-muted">Description</dt>
+                  <dd className="text-white text-right max-w-[70%]">
+                    {metadataResult.metadata.description}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          ) : null}
+        </section>
+
+        <aside className="space-y-6">
+          <section className="rounded-3xl border border-border-color bg-surface p-6">
+            <h2 className="font-heading text-2xl font-bold text-white">
+              Preview
+            </h2>
+            <div className="mt-4 overflow-hidden rounded-2xl border border-border-color bg-background/20">
+              {imageResult?.image ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={imageResult.image}
+                  alt="Generated preview"
+                  className="h-auto w-full"
+                />
+              ) : (
+                <div className="flex min-h-80 items-center justify-center px-8 py-16 text-center text-muted">
+                  Generate an image to see the AI mint preview here.
+                </div>
+              )}
+            </div>
+            <p className="mt-3 text-xs text-muted">
+              Source: {imageResult?.source || "waiting"}
+            </p>
+          </section>
+
+          <section className="rounded-3xl border border-border-color bg-surface p-6">
+            <h2 className="font-heading text-2xl font-bold text-white">
+              Next Step
+            </h2>
+            <p className="mt-2 text-sm text-muted">
+              Once the metadata looks right, the next Week 4 step is to connect
+              this wizard to the on-chain mint transaction.
+            </p>
+            <button
+              type="button"
+              disabled={!metadataResult?.metadata?.name}
+              className="mt-5 w-full rounded-full bg-secondary px-5 py-3 font-bold text-background transition-colors hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Prepare Mint Payload
+            </button>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}

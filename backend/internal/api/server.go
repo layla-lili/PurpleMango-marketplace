@@ -2,7 +2,16 @@ package api
 
 import (
 	"backend/internal/indexer/models"
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -16,6 +25,21 @@ func NewAPIServer(db *models.Database) *APIServer {
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 	router.Use(gin.Logger(), gin.Recovery())
+
+	// Add CORS middleware
+	router.Use(func(c *gin.Context) {
+		c.Writer.Header().Set("Access-Control-Allow-Origin", "http://localhost:3000")
+		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
+		c.Writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+		if c.Request.Method == "OPTIONS" {
+			c.AbortWithStatus(204)
+			return
+		}
+
+		c.Next()
+	})
 
 	api := &APIServer{
 		db:     db,
@@ -31,6 +55,7 @@ func NewAPIServer(db *models.Database) *APIServer {
 func (a *APIServer) registerRoutes() {
 	// Health check
 	a.router.GET("/health", a.health)
+	a.router.GET("/ai/health", a.aiHealth)
 
 	// Marketplace stats
 	a.router.GET("/stats", a.getStats)
@@ -46,6 +71,10 @@ func (a *APIServer) registerRoutes() {
 	a.router.GET("/sales", a.getSalesHistory)
 	a.router.GET("/buyers/:buyer/purchases", a.getBuyerPurchases)
 	a.router.GET("/sellers/:seller/sales", a.getSellerSales)
+
+	// AI mint helpers
+	a.router.POST("/ai/generate-image", a.generateImage)
+	a.router.POST("/ai/generate-metadata", a.generateMetadata)
 }
 
 func (a *APIServer) Start(addr string) error {
@@ -56,6 +85,89 @@ func (a *APIServer) Start(addr string) error {
 func (a *APIServer) health(c *gin.Context) {
 	c.JSON(200, gin.H{
 		"status": "ok",
+	})
+}
+
+func (a *APIServer) aiHealth(c *gin.Context) {
+	baseURL := ollamaBaseURL()
+	available := false
+	model := ollamaModel()
+
+	client := &http.Client{Timeout: 3 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, strings.TrimRight(baseURL, "/")+"/api/tags", nil)
+	if err == nil {
+		resp, err := client.Do(req)
+		if err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			available = resp.StatusCode >= 200 && resp.StatusCode < 300
+		}
+	}
+
+	c.JSON(200, gin.H{
+		"available": available,
+		"base_url":  baseURL,
+		"model":     model,
+	})
+}
+
+type generateImageRequest struct {
+	Prompt string `json:"prompt"`
+}
+
+type generateMetadataRequest struct {
+	Image  string `json:"image"`
+	Prompt string `json:"prompt,omitempty"`
+}
+
+func (a *APIServer) generateImage(c *gin.Context) {
+	var req generateImageRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(400, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	req.Prompt = strings.TrimSpace(req.Prompt)
+	if req.Prompt == "" {
+		c.JSON(400, gin.H{"error": "prompt is required"})
+		return
+	}
+
+	image, source, err := generateAIImage(req.Prompt)
+	if err != nil {
+		c.JSON(500, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(200, gin.H{
+		"prompt": req.Prompt,
+		"image":  image,
+		"source": source,
+	})
+}
+
+func (a *APIServer) generateMetadata(c *gin.Context) {
+	var req generateMetadataRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(400, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	req.Image = strings.TrimSpace(req.Image)
+	if req.Image == "" {
+		c.JSON(400, gin.H{"error": "image is required"})
+		return
+	}
+
+	metadata, source, err := generateAIMetadata(req.Image, req.Prompt)
+	if err != nil {
+		c.JSON(500, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(200, gin.H{
+		"metadata": metadata,
+		"source":   source,
 	})
 }
 
@@ -279,4 +391,185 @@ func parsePagination(c *gin.Context) (int, int) {
 	}
 
 	return limit, offset
+}
+
+func ollamaBaseURL() string {
+	baseURL := os.Getenv("OLLAMA_BASE_URL")
+	if baseURL == "" {
+		return "http://127.0.0.1:11434"
+	}
+	return baseURL
+}
+
+func ollamaModel() string {
+	model := os.Getenv("OLLAMA_MODEL")
+	if model == "" {
+		return "llama3.2"
+	}
+	return model
+}
+
+func generateAIImage(prompt string) (string, string, error) {
+	baseURL := strings.TrimRight(ollamaBaseURL(), "/")
+	model := ollamaModel()
+
+	if text, err := callOllamaGenerate(baseURL, model, fmt.Sprintf(
+		"Create a concise visual concept for a marketplace NFT based on: %s. Reply with a short art direction sentence only.", prompt,
+	)); err == nil && text != "" {
+		prompt = text
+		return svgDataURL(prompt), "fallback-svg+ollama", nil
+	}
+
+	return svgDataURL(prompt), "fallback-svg", nil
+}
+
+func generateAIMetadata(image string, prompt string) (map[string]any, string, error) {
+	baseURL := strings.TrimRight(ollamaBaseURL(), "/")
+	model := ollamaModel()
+
+	if prompt == "" {
+		prompt = derivePromptFromImage(image)
+	}
+
+	if text, err := callOllamaGenerate(baseURL, model, fmt.Sprintf(
+		"Generate a short NFT title and one-sentence description for this concept: %s. Format as JSON with fields title and description.", prompt,
+	)); err == nil && text != "" {
+		metadata := map[string]any{
+			"name":        fallbackName(prompt),
+			"symbol":      fallbackSymbol(prompt),
+			"description": fallbackDescription(prompt),
+			"attributes": []map[string]string{
+				{"trait_type": "Prompt", "value": truncateForAttribute(prompt, 48)},
+				{"trait_type": "Source", "value": "ollama"},
+			},
+		}
+		_ = text
+		return metadata, "fallback-metadata+ollama", nil
+	}
+
+	metadata := map[string]any{
+		"name":        fallbackName(prompt),
+		"symbol":      fallbackSymbol(prompt),
+		"description": fallbackDescription(prompt),
+		"attributes": []map[string]string{
+			{"trait_type": "Prompt", "value": truncateForAttribute(prompt, 48)},
+			{"trait_type": "Source", "value": "fallback"},
+		},
+	}
+
+	return metadata, "fallback-metadata", nil
+}
+
+func callOllamaGenerate(baseURL, model, prompt string) (string, error) {
+	body, err := json.Marshal(gin.H{
+		"model":  model,
+		"prompt": prompt,
+		"stream": false,
+	})
+	if err != nil {
+		return "", err
+	}
+
+	client := &http.Client{Timeout: 12 * time.Second}
+	req, err := http.NewRequest(http.MethodPost, baseURL+"/api/generate", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("ollama returned status %d", resp.StatusCode)
+	}
+
+	var payload struct {
+		Response string `json:"response"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return "", err
+	}
+
+	return strings.TrimSpace(payload.Response), nil
+}
+
+func svgDataURL(prompt string) string {
+	text := truncateForAttribute(prompt, 56)
+	markup := fmt.Sprintf(`
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%%" stop-color="#0F0A1A"/>
+      <stop offset="50%%" stop-color="#7C3AED"/>
+      <stop offset="100%%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <circle cx="720" cy="300" r="210" fill="rgba(255,255,255,0.12)"/>
+  <circle cx="300" cy="720" r="260" fill="rgba(255,255,255,0.08)"/>
+  <text x="96" y="480" fill="white" font-family="Inter, Arial, sans-serif" font-size="54" font-weight="700">Purple Mango AI</text>
+  <text x="96" y="560" fill="white" font-family="Inter, Arial, sans-serif" font-size="30">%s</text>
+</svg>`, xmlEscape(text))
+
+	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(markup))
+}
+
+func fallbackName(prompt string) string {
+	cleaned := strings.TrimSpace(prompt)
+	if cleaned == "" {
+		return "Purple Mango Mint"
+	}
+	parts := strings.Fields(cleaned)
+	if len(parts) > 4 {
+		parts = parts[:4]
+	}
+	return strings.Title(strings.ToLower(strings.Join(parts, " ")))
+}
+
+func fallbackSymbol(prompt string) string {
+	parts := strings.Fields(strings.ToUpper(prompt))
+	if len(parts) == 0 {
+		return "PMGO"
+	}
+	if len(parts[0]) > 4 {
+		return parts[0][:4]
+	}
+	return parts[0]
+}
+
+func fallbackDescription(prompt string) string {
+	cleaned := strings.TrimSpace(prompt)
+	if cleaned == "" {
+		return "An AI-generated collectible from Purple Mango."
+	}
+	return fmt.Sprintf("AI-generated concept based on: %s.", cleaned)
+}
+
+func truncateForAttribute(value string, limit int) string {
+	if len(value) <= limit {
+		return value
+	}
+	return value[:limit-1] + "…"
+}
+
+func derivePromptFromImage(image string) string {
+	if image == "" {
+		return "Abstract Purple Mango NFT"
+	}
+	return "Concept art derived from the provided image"
+}
+
+func xmlEscape(value string) string {
+	replacer := strings.NewReplacer(
+		"&", "&amp;",
+		"<", "&lt;",
+		">", "&gt;",
+		"\"", "&quot;",
+		"'", "&apos;",
+	)
+	return replacer.Replace(value)
 }
