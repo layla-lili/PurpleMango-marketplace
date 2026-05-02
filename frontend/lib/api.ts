@@ -57,10 +57,18 @@ type RawSale = {
 };
 
 const toNumber = (value?: number | string) =>
-  typeof value === "string" ? Number(value) : value ?? 0;
+  typeof value === "string" ? Number(value) : (value ?? 0);
 
 const normalizeListing = (listing: RawListing) => ({
-  id: String(listing.ID ?? listing.id ?? listing.Signature ?? listing.signature ?? listing.Mint ?? listing.mint ?? ""),
+  id: String(
+    listing.ID ??
+      listing.id ??
+      listing.Signature ??
+      listing.signature ??
+      listing.Mint ??
+      listing.mint ??
+      "",
+  ),
   mint: listing.Mint ?? listing.mint ?? "",
   seller: listing.Seller ?? listing.seller ?? "",
   price: toNumber(listing.Price ?? listing.price),
@@ -72,13 +80,22 @@ const normalizeListing = (listing: RawListing) => ({
 });
 
 const normalizeSale = (sale: RawSale) => ({
-  id: String(sale.ID ?? sale.id ?? sale.Signature ?? sale.signature ?? sale.Mint ?? sale.mint ?? ""),
+  id: String(
+    sale.ID ??
+      sale.id ??
+      sale.Signature ??
+      sale.signature ??
+      sale.Mint ??
+      sale.mint ??
+      "",
+  ),
   mint: sale.Mint ?? sale.mint ?? "",
   seller: sale.Seller ?? sale.seller ?? "",
   buyer: sale.Buyer ?? sale.buyer ?? "",
   price: toNumber(sale.Price ?? sale.price),
   signature: sale.Signature ?? sale.signature ?? "",
-  createdAt: sale.CreatedAt ?? sale.createdAt ?? sale.SoldAt ?? sale.soldAt ?? "",
+  createdAt:
+    sale.CreatedAt ?? sale.createdAt ?? sale.SoldAt ?? sale.soldAt ?? "",
   nft: undefined,
 });
 

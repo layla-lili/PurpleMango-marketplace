@@ -6,7 +6,7 @@ export interface NFT {
   image: string;
   creator: string;
   owner: string;
-  utilityType: 'collectible' | 'membership' | 'license' | string;
+  utilityType: "collectible" | "membership" | "license" | string;
   attributes?: Record<string, string | number>;
   createdAt: string;
   updatedAt: string;
