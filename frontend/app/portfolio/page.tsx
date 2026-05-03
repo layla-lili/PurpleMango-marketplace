@@ -1,7 +1,11 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import useSWR from "swr";
-import { useWallet } from "@solana/wallet-adapter-react";
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { PublicKey } from "@solana/web3.js";
+import { Metadata } from "@metaplex-foundation/mpl-token-metadata";
 import { api } from "@/lib/api";
 import { Listing, Sale, NFT } from "@/types";
 import { lamportsToSol, truncateAddress } from "@/lib/utils";
@@ -19,9 +23,48 @@ type PortfolioResponse = {
   sales?: Sale[];
 };
 
+const TOKEN_METADATA_PROGRAM_ID = new PublicKey(
+  "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+);
+
+const trimNullChars = (value: string) => value.replace(/\0/g, "").trim();
+
+const toChainNFT = ({
+  mint,
+  name,
+  symbol,
+  description,
+  image,
+  owner,
+  creator,
+}: {
+  mint: string;
+  name: string;
+  symbol: string;
+  description: string;
+  image: string;
+  owner: string;
+  creator: string;
+}): NFT => ({
+  mint,
+  name,
+  symbol,
+  description,
+  image,
+  owner,
+  creator,
+  utilityType: "collectible",
+  attributes: {},
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+});
+
 export default function PortfolioPage() {
   const { publicKey, connected } = useWallet();
+  const { connection } = useConnection();
   const wallet = publicKey?.toBase58() || "";
+  const [chainOwned, setChainOwned] = useState<NFT[]>([]);
+  const [chainLoading, setChainLoading] = useState(false);
 
   const { data, isLoading, error } = useSWR<PortfolioResponse>(
     connected ? ["/portfolio", wallet] : null,
@@ -29,10 +72,111 @@ export default function PortfolioPage() {
     { revalidateOnFocus: false },
   );
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadChainOwned = async () => {
+      if (!connected || !publicKey) {
+        setChainOwned([]);
+        return;
+      }
+
+      setChainLoading(true);
+
+      try {
+        const tokenAccounts = await connection.getParsedTokenAccountsByOwner(
+          publicKey,
+          {
+            programId: new PublicKey(
+              "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            ),
+          },
+        );
+
+        const chainNfts = await Promise.allSettled(
+          tokenAccounts.value
+            .filter((account) => {
+              const tokenAmount = account.account.data.parsed.info.tokenAmount;
+              return tokenAmount.amount === "1" && tokenAmount.decimals === 0;
+            })
+            .map(async (account) => {
+              const mint = account.account.data.parsed.info.mint as string;
+              const mintKey = new PublicKey(mint);
+              const [metadataPda] = PublicKey.findProgramAddressSync(
+                [
+                  new TextEncoder().encode("metadata"),
+                  TOKEN_METADATA_PROGRAM_ID.toBuffer(),
+                  mintKey.toBuffer(),
+                ],
+                TOKEN_METADATA_PROGRAM_ID,
+              );
+
+              const metadataAccount = await Metadata.fromAccountAddress(
+                connection,
+                metadataPda,
+              );
+              const metadataUri = trimNullChars(metadataAccount.data.uri);
+              const metadataJson = await fetch(metadataUri).then((res) =>
+                res.json(),
+              );
+
+              return toChainNFT({
+                mint,
+                name: trimNullChars(metadataAccount.data.name) || mint,
+                symbol: trimNullChars(metadataAccount.data.symbol) || "",
+                description:
+                  String(
+                    metadataJson?.description || metadataJson?.name || "",
+                  ) || "",
+                image: String(
+                  metadataJson?.image ||
+                    metadataJson?.properties?.files?.[0]?.uri ||
+                    "",
+                ),
+                owner: wallet,
+                creator: metadataAccount.updateAuthority || wallet,
+              });
+            }),
+        );
+
+        if (cancelled) return;
+
+        setChainOwned(
+          chainNfts
+            .filter(
+              (result): result is PromiseFulfilledResult<NFT> =>
+                result.status === "fulfilled",
+            )
+            .map((result) => result.value),
+        );
+      } catch (chainError) {
+        if (!cancelled) {
+          console.error("Portfolio chain fallback error:", chainError);
+          setChainOwned([]);
+        }
+      } finally {
+        if (!cancelled) setChainLoading(false);
+      }
+    };
+
+    loadChainOwned();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [connected, connection, publicKey, wallet]);
+
   const listed = data?.listed || [];
   const purchases = data?.purchases || [];
   const sales = data?.sales || [];
-  const owned = data?.nfts || [];
+  const owned = useMemo(() => {
+    const merged = new Map<string, NFT>();
+
+    (data?.nfts || []).forEach((nft) => merged.set(nft.mint, nft));
+    chainOwned.forEach((nft) => merged.set(nft.mint, nft));
+
+    return Array.from(merged.values());
+  }, [chainOwned, data?.nfts]);
 
   if (!connected) {
     return (
@@ -106,20 +250,26 @@ export default function PortfolioPage() {
           <h2 className="font-heading text-2xl font-bold text-white mb-4">
             My NFTs
           </h2>
+          {chainLoading ? (
+            <p className="mb-3 text-sm text-muted">
+              Checking chain for fresh mints...
+            </p>
+          ) : null}
           <div className="space-y-3">
             {owned.length === 0 ? (
               <p className="text-muted">No NFTs indexed for this wallet yet.</p>
             ) : (
               owned.map((nft) => (
-                <div
+                <Link
                   key={nft.mint}
-                  className="rounded-2xl border border-border-color bg-background/20 p-4"
+                  href={`/nft/${nft.mint}`}
+                  className="block rounded-2xl border border-border-color bg-background/20 p-4 transition-colors hover:border-primary/50 hover:bg-background/30"
                 >
                   <div className="font-medium text-white">{nft.name}</div>
                   <div className="text-sm text-muted">
                     {truncateAddress(nft.mint)}
                   </div>
-                </div>
+                </Link>
               ))
             )}
           </div>
@@ -134,22 +284,25 @@ export default function PortfolioPage() {
               <p className="text-muted">No active listings.</p>
             ) : (
               listed.map((listing) => (
-                <div
+                <Link
                   key={listing.id}
-                  className="rounded-2xl border border-border-color bg-background/20 p-4 flex items-center justify-between gap-4"
+                  href={`/nft/${listing.mint}`}
+                  className="block rounded-2xl border border-border-color bg-background/20 p-4 transition-colors hover:border-primary/50 hover:bg-background/30"
                 >
-                  <div>
-                    <div className="font-medium text-white">
-                      {listing.nft?.name || truncateAddress(listing.mint)}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="font-medium text-white">
+                        {listing.nft?.name || truncateAddress(listing.mint)}
+                      </div>
+                      <div className="text-sm text-muted">
+                        {truncateAddress(listing.mint)}
+                      </div>
                     </div>
-                    <div className="text-sm text-muted">
-                      {truncateAddress(listing.mint)}
+                    <div className="font-mono text-secondary">
+                      {lamportsToSol(listing.price).toFixed(2)} SOL
                     </div>
                   </div>
-                  <div className="font-mono text-secondary">
-                    {lamportsToSol(listing.price).toFixed(2)} SOL
-                  </div>
-                </div>
+                </Link>
               ))
             )}
           </div>
@@ -164,22 +317,25 @@ export default function PortfolioPage() {
               <p className="text-muted">No purchases yet.</p>
             ) : (
               purchases.map((sale) => (
-                <div
+                <Link
                   key={sale.id}
-                  className="rounded-2xl border border-border-color bg-background/20 p-4 flex items-center justify-between gap-4"
+                  href={`/nft/${sale.mint}`}
+                  className="block rounded-2xl border border-border-color bg-background/20 p-4 transition-colors hover:border-primary/50 hover:bg-background/30"
                 >
-                  <div>
-                    <div className="font-medium text-white">
-                      {sale.nft?.name || truncateAddress(sale.mint)}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="font-medium text-white">
+                        {sale.nft?.name || truncateAddress(sale.mint)}
+                      </div>
+                      <div className="text-sm text-muted">
+                        From {truncateAddress(sale.seller)}
+                      </div>
                     </div>
-                    <div className="text-sm text-muted">
-                      From {truncateAddress(sale.seller)}
+                    <div className="font-mono text-primary">
+                      {lamportsToSol(sale.price).toFixed(2)} SOL
                     </div>
                   </div>
-                  <div className="font-mono text-primary">
-                    {lamportsToSol(sale.price).toFixed(2)} SOL
-                  </div>
-                </div>
+                </Link>
               ))
             )}
           </div>
@@ -194,22 +350,25 @@ export default function PortfolioPage() {
               <p className="text-muted">No sales yet.</p>
             ) : (
               sales.map((sale) => (
-                <div
+                <Link
                   key={sale.id}
-                  className="rounded-2xl border border-border-color bg-background/20 p-4 flex items-center justify-between gap-4"
+                  href={`/nft/${sale.mint}`}
+                  className="block rounded-2xl border border-border-color bg-background/20 p-4 transition-colors hover:border-primary/50 hover:bg-background/30"
                 >
-                  <div>
-                    <div className="font-medium text-white">
-                      {sale.nft?.name || truncateAddress(sale.mint)}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="font-medium text-white">
+                        {sale.nft?.name || truncateAddress(sale.mint)}
+                      </div>
+                      <div className="text-sm text-muted">
+                        To {truncateAddress(sale.buyer)}
+                      </div>
                     </div>
-                    <div className="text-sm text-muted">
-                      To {truncateAddress(sale.buyer)}
+                    <div className="font-mono text-success">
+                      {lamportsToSol(sale.price).toFixed(2)} SOL
                     </div>
                   </div>
-                  <div className="font-mono text-success">
-                    {lamportsToSol(sale.price).toFixed(2)} SOL
-                  </div>
-                </div>
+                </Link>
               ))
             )}
           </div>

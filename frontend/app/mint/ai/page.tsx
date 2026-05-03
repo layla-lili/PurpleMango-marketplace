@@ -2,6 +2,9 @@
 
 import { useMemo, useState } from "react";
 import useSWR from "swr";
+import { Metaplex, walletAdapterIdentity } from "@metaplex-foundation/js";
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { TokenStandard } from "@metaplex-foundation/mpl-token-metadata";
 import { api } from "@/lib/api";
 
 type AIHealth = {
@@ -26,7 +29,31 @@ type GeneratedMetadata = {
   source: string;
 };
 
+type MintResult = {
+  mintAddress: string;
+  signature: string;
+};
+
+type StoredMetadataResponse = {
+  id: string;
+  uri: string;
+};
+
+const toBase64JsonDataUri = (payload: unknown) => {
+  const json = JSON.stringify(payload);
+  const bytes = new TextEncoder().encode(json);
+  let binary = "";
+
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+
+  return `data:application/json;base64,${btoa(binary)}`;
+};
+
 export default function AIWeightedMintPage() {
+  const { connection } = useConnection();
+  const wallet = useWallet();
   const { data: aiHealth } = useSWR<AIHealth>(
     "/ai/health",
     () => api.aiHealth(),
@@ -42,7 +69,13 @@ export default function AIWeightedMintPage() {
   const [imageResult, setImageResult] = useState<GeneratedImage | null>(null);
   const [metadataResult, setMetadataResult] =
     useState<GeneratedMetadata | null>(null);
-  const [busy, setBusy] = useState<"idle" | "image" | "metadata">("idle");
+  const [mintResult, setMintResult] = useState<MintResult | null>(null);
+  const [storedMetadataUri, setStoredMetadataUri] = useState<string | null>(
+    null,
+  );
+  const [busy, setBusy] = useState<"idle" | "image" | "metadata" | "mint">(
+    "idle",
+  );
   const [error, setError] = useState("");
 
   const statusTone = aiHealth?.available ? "text-success" : "text-secondary";
@@ -82,10 +115,100 @@ export default function AIWeightedMintPage() {
         prompt,
       })) as GeneratedMetadata;
       setMetadataResult(result);
+      setStoredMetadataUri(null);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to generate metadata.",
       );
+    } finally {
+      setBusy("idle");
+    }
+  };
+
+  const handleMint = async () => {
+    if (!wallet.publicKey || !wallet.wallet) {
+      setError("Connect a wallet before minting.");
+      return;
+    }
+
+    if (!metadataResult?.metadata?.name || !imageResult?.image) {
+      setError("Generate the image and metadata before minting.");
+      return;
+    }
+
+    setBusy("mint");
+    setError("");
+
+    try {
+      const metaplex = Metaplex.make(connection).use(
+        walletAdapterIdentity(wallet.wallet.adapter),
+      );
+
+      const metadataPayload = {
+        name: metadataResult.metadata.name,
+        symbol: metadataResult.metadata.symbol || "PMNGO",
+        description:
+          metadataResult.metadata.description ||
+          "AI-generated NFT from the Purple Mango marketplace.",
+        image: imageResult.image,
+        attributes: metadataResult.metadata.attributes || [],
+        properties: {
+          category: "image",
+          files: [
+            {
+              uri: imageResult.image,
+              type: "image/png",
+            },
+          ],
+        },
+      };
+
+      const stored = (await api.storeMetadata({
+        metadata: metadataPayload,
+      })) as StoredMetadataResponse;
+      setStoredMetadataUri(stored.uri);
+
+      const { nft, response } = await metaplex.nfts().create({
+        uri: stored.uri,
+        name: metadataResult.metadata.name,
+        symbol: metadataResult.metadata.symbol || "PMNGO",
+        sellerFeeBasisPoints: 500,
+        tokenStandard: TokenStandard.NonFungible,
+        tokenOwner: wallet.publicKey,
+      });
+
+      setMintResult({
+        mintAddress: nft.mint.address.toBase58(),
+        signature: response.signature,
+      });
+    } catch (err: unknown) {
+      console.error("mint error (raw):", err);
+      try {
+        // show what RPC endpoint the client is using
+        console.log(
+          "connection rpc endpoint:",
+          (connection as any)?.rpcEndpoint ?? (connection as any)?._rpcEndpoint,
+        );
+
+        const e = err as any;
+        if (e && typeof e.getLogs === "function") {
+          const logs = await e.getLogs();
+          console.error("sendTransaction logs:", logs);
+          setError(String(logs));
+        } else if (e && e.logs) {
+          console.error("err.logs:", e.logs);
+          setError(JSON.stringify(e.logs));
+        } else if (e instanceof Error) {
+          setError(e.message);
+        } else if (typeof e === "string") {
+          setError(e);
+        } else {
+          setError("Failed to mint NFT.");
+        }
+      } catch (inner) {
+        console.error("error while logging mint error:", inner);
+        setError(err instanceof Error ? err.message : "Failed to mint NFT.");
+      }
     } finally {
       setBusy("idle");
     }
@@ -207,16 +330,36 @@ export default function AIWeightedMintPage() {
               Next Step
             </h2>
             <p className="mt-2 text-sm text-muted">
-              Once the metadata looks right, the next Week 4 step is to connect
-              this wizard to the on-chain mint transaction.
+              Once the metadata looks right, mint the NFT directly from your
+              connected wallet using Metaplex.
             </p>
             <button
               type="button"
-              disabled={!metadataResult?.metadata?.name}
+              onClick={handleMint}
+              disabled={
+                !metadataResult?.metadata?.name ||
+                !wallet.connected ||
+                busy === "mint"
+              }
               className="mt-5 w-full rounded-full bg-secondary px-5 py-3 font-bold text-background transition-colors hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Prepare Mint Payload
+              {busy === "mint" ? "Minting..." : "Mint NFT"}
             </button>
+            {mintResult ? (
+              <div className="mt-4 rounded-2xl border border-success/40 bg-success/10 p-4 text-sm text-success">
+                <div className="break-all">
+                  Mint address: {mintResult.mintAddress}
+                </div>
+                <div className="mt-1 break-all text-xs text-success/80">
+                  Signature: {mintResult.signature}
+                </div>
+              </div>
+            ) : null}
+            {storedMetadataUri ? (
+              <div className="mt-3 break-all rounded-2xl border border-border-color bg-background/20 p-3 text-xs text-muted">
+                Metadata URI: {storedMetadataUri}
+              </div>
+            ) : null}
           </section>
         </aside>
       </div>

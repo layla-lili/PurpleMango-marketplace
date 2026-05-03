@@ -1,10 +1,9 @@
 "use client";
 
-import React, { use } from "react";
+import React, { use, useEffect, useState } from "react";
 import Image from "next/image";
-import { useState } from "react";
-import useSWR from "swr";
-import { useWallet } from "@solana/wallet-adapter-react";
+import { Connection, PublicKey } from "@solana/web3.js";
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { api } from "@/lib/api";
 import { lamportsToSol, truncateAddress } from "@/lib/utils";
 import { UtilityBadge } from "@/components/nft/UtilityBadge";
@@ -12,38 +11,181 @@ import NFTDetailLoading from "./loading";
 import { Listing, NFT } from "@/types";
 import { BuyModal } from "@/components/market/BuyModal";
 import { ListModal } from "@/components/market/ListModal";
+import { Metadata } from "@metaplex-foundation/mpl-token-metadata";
 
 interface PageProps {
   params: Promise<{ mint: string }>;
 }
 
+const TOKEN_METADATA_PROGRAM_ID = new PublicKey(
+  "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+);
+
+const trimNullChars = (value: string) => value.replace(/\0/g, "").trim();
+
+const toNFT = ({
+  mint,
+  name,
+  symbol,
+  description,
+  image,
+  creator,
+  owner,
+}: {
+  mint: string;
+  name: string;
+  symbol: string;
+  description: string;
+  image: string;
+  creator: string;
+  owner: string;
+}): NFT => ({
+  mint,
+  name,
+  symbol,
+  description,
+  image,
+  creator,
+  owner,
+  utilityType: "collectible",
+  attributes: {},
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+});
+
 export default function NFTDetailPage({ params }: PageProps) {
   // Extract params via React.use() unwrapping for Next.js app router
   const { mint } = use(params);
   const { publicKey } = useWallet();
+  const { connection } = useConnection();
+  const [backendNft, setBackendNft] = useState<NFT | null>(null);
+  const [chainNft, setChainNft] = useState<NFT | null>(null);
+  const [listingData, setListingData] = useState<Listing | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
   const [showBuyModal, setShowBuyModal] = useState(false);
   const [showListModal, setShowListModal] = useState(false);
 
-  // Revalidate on focus to catch immediate ownership changes
-  const { data: nftData, isLoading: isLoadingNFT } = useSWR<NFT>(
-    `/api/nfts/${mint}`,
-    () => api.getNFT(mint),
-    { revalidateOnFocus: true },
-  );
+  useEffect(() => {
+    let cancelled = false;
 
-  const { data: listingData } = useSWR<Listing>(`/api/listings/${mint}`, () =>
-    api.getListing(mint),
-  );
+    const loadNFT = async () => {
+      setIsLoading(true);
+      setErrorMessage("");
+      setBackendNft(null);
+      setChainNft(null);
+      setListingData(null);
+
+      try {
+        const [nftResponse, listingResponse] = await Promise.allSettled([
+          api.getNFT(mint),
+          api.getListing(mint),
+        ]);
+
+        if (cancelled) return;
+
+        if (nftResponse.status === "fulfilled") {
+          setBackendNft(nftResponse.value);
+          setListingData(
+            listingResponse.status === "fulfilled"
+              ? listingResponse.value
+              : null,
+          );
+          setIsLoading(false);
+          return;
+        }
+
+        setListingData(
+          listingResponse.status === "fulfilled" ? listingResponse.value : null,
+        );
+
+        try {
+          const mintKey = new PublicKey(mint);
+          const [metadataPda] = PublicKey.findProgramAddressSync(
+            [
+              new TextEncoder().encode("metadata"),
+              TOKEN_METADATA_PROGRAM_ID.toBuffer(),
+              mintKey.toBuffer(),
+            ],
+            TOKEN_METADATA_PROGRAM_ID,
+          );
+
+          const metadataAccount = await Metadata.fromAccountAddress(
+            connection,
+            metadataPda,
+          );
+
+          const metadataUri = trimNullChars(metadataAccount.data.uri);
+          const metadataJson = await fetch(metadataUri).then((res) =>
+            res.json(),
+          );
+
+          const largestAccounts =
+            await connection.getTokenLargestAccounts(mintKey);
+          const tokenAccountAddress = largestAccounts.value[0]?.address;
+
+          let owner = metadataAccount.updateAuthority.toBase58();
+          if (tokenAccountAddress) {
+            const tokenAccountInfo =
+              await connection.getParsedAccountInfo(tokenAccountAddress);
+            const parsedData = tokenAccountInfo.value?.data;
+            if (parsedData && "parsed" in parsedData) {
+              owner = String((parsedData.parsed as any)?.info?.owner || owner);
+            }
+          }
+
+          setChainNft(
+            toNFT({
+              mint,
+              name: trimNullChars(metadataAccount.data.name) || mint,
+              symbol: trimNullChars(metadataAccount.data.symbol) || "",
+              description:
+                String(metadataJson?.description || metadataJson?.name || "") ||
+                "",
+              image: String(
+                metadataJson?.image ||
+                  metadataJson?.properties?.files?.[0]?.uri ||
+                  "",
+              ),
+              creator: metadataAccount.updateAuthority.toBase58() || owner,
+              owner,
+            }),
+          );
+
+          setListingData(null);
+        } catch (chainError) {
+          console.error("NFT chain fallback error:", chainError);
+          setErrorMessage("NFT not found on backend or chain.");
+        } finally {
+          if (!cancelled) setIsLoading(false);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setErrorMessage("NFT not found on backend or chain.");
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadNFT();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mint]);
+
+  const nftData = backendNft ?? chainNft;
 
   // We normally would have a getSales(mint) endpoint, mock/extract from /sales
-  if (isLoadingNFT) return <NFTDetailLoading />;
+  if (isLoading) return <NFTDetailLoading />;
 
   if (!nftData) {
     return (
       <div className="container mx-auto px-4 py-24 text-center">
         <h2 className="text-3xl font-bold text-white mb-4">NFT Not Found</h2>
         <p className="text-muted">
-          This item does not exist or has not been indexed yet.
+          {errorMessage ||
+            "This item does not exist or has not been indexed yet."}
         </p>
         <a
           href="/explore"
@@ -81,6 +223,11 @@ export default function NFTDetailPage({ params }: PageProps) {
 
           <div className="flex gap-3 items-center p-4 rounded-xl bg-surface border border-border-color">
             <UtilityBadge type={nftData.utilityType} />
+            {chainNft && !backendNft ? (
+              <span className="rounded-full border border-secondary/30 bg-secondary/10 px-3 py-1 text-xs font-medium text-secondary">
+                Loaded from chain
+              </span>
+            ) : null}
             <span className="text-sm text-muted">Minted on {mintedDate}</span>
           </div>
         </div>

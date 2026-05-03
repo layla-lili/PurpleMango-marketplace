@@ -215,6 +215,16 @@ export const api = {
     return res.json();
   },
 
+  storeMetadata: async (body: { metadata: Record<string, unknown> }) => {
+    const res = await fetch(`${API}/ai/store-metadata`, {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error("Failed to store metadata");
+    return res.json();
+  },
+
   aiHealth: async () => {
     const res = await fetch(`${API}/ai/health`, { headers: getHeaders() });
     if (!res.ok) throw new Error("Failed to fetch AI health");

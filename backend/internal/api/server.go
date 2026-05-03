@@ -11,14 +11,17 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 type APIServer struct {
-	db     *models.Database
-	router *gin.Engine
+	db            *models.Database
+	router        *gin.Engine
+	metadataMu    sync.RWMutex
+	metadataBlobs map[string][]byte
 }
 
 func NewAPIServer(db *models.Database) *APIServer {
@@ -42,8 +45,9 @@ func NewAPIServer(db *models.Database) *APIServer {
 	})
 
 	api := &APIServer{
-		db:     db,
-		router: router,
+		db:            db,
+		router:        router,
+		metadataBlobs: map[string][]byte{},
 	}
 
 	// Register routes
@@ -75,6 +79,8 @@ func (a *APIServer) registerRoutes() {
 	// AI mint helpers
 	a.router.POST("/ai/generate-image", a.generateImage)
 	a.router.POST("/ai/generate-metadata", a.generateMetadata)
+	a.router.POST("/ai/store-metadata", a.storeMetadata)
+	a.router.GET("/ai/metadata/:id", a.getStoredMetadata)
 }
 
 func (a *APIServer) Start(addr string) error {
@@ -118,6 +124,10 @@ type generateImageRequest struct {
 type generateMetadataRequest struct {
 	Image  string `json:"image"`
 	Prompt string `json:"prompt,omitempty"`
+}
+
+type storeMetadataRequest struct {
+	Metadata map[string]any `json:"metadata"`
 }
 
 func (a *APIServer) generateImage(c *gin.Context) {
@@ -169,6 +179,48 @@ func (a *APIServer) generateMetadata(c *gin.Context) {
 		"metadata": metadata,
 		"source":   source,
 	})
+}
+
+func (a *APIServer) storeMetadata(c *gin.Context) {
+	var req storeMetadataRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(400, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	if len(req.Metadata) == 0 {
+		c.JSON(400, gin.H{"error": "metadata is required"})
+		return
+	}
+
+	body, err := json.Marshal(req.Metadata)
+	if err != nil {
+		c.JSON(500, gin.H{"error": err.Error()})
+		return
+	}
+
+	id := fmt.Sprintf("meta-%d", time.Now().UnixNano())
+	a.metadataMu.Lock()
+	a.metadataBlobs[id] = body
+	a.metadataMu.Unlock()
+
+	c.JSON(200, gin.H{
+		"id":  id,
+		"uri": fmt.Sprintf("http://localhost:8080/ai/metadata/%s", id),
+	})
+}
+
+func (a *APIServer) getStoredMetadata(c *gin.Context) {
+	id := c.Param("id")
+	a.metadataMu.RLock()
+	body, ok := a.metadataBlobs[id]
+	a.metadataMu.RUnlock()
+	if !ok {
+		c.JSON(404, gin.H{"error": "metadata not found"})
+		return
+	}
+
+	c.Data(200, "application/json", body)
 }
 
 // GET /stats - Marketplace statistics
