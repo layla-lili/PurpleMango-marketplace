@@ -1,8 +1,8 @@
-import React from 'react';
-import Link from 'next/link';
-import { UtilityBadge } from './UtilityBadge';
-import { lamportsToSol, truncateAddress } from '@/lib/utils';
-import { Listing } from '@/types';
+import React from "react";
+import Link from "next/link";
+import { UtilityBadge } from "./UtilityBadge";
+import { formatSol } from "@/lib/utils";
+import { Listing } from "@/types";
 
 interface NFTCardProps {
   listing: Listing;
@@ -10,11 +10,13 @@ interface NFTCardProps {
 
 export function NFTCard({ listing }: NFTCardProps) {
   const { nft, price, mint } = listing;
-  
+
   // Fallback defaults if NFT data hasn't fully hydrated yet
-  const name = nft?.name || `Token ${truncateAddress(mint)}`;
-  const image = nft?.image || 'https://via.placeholder.com/400x400/1A1030/7C3AED?text=Purple+Mango';
-  const utilityType = nft?.utilityType || 'collectible';
+  const name = nft?.name || `Token ${mint.slice(0, 8)}...`;
+  const image =
+    nft?.image ||
+    "https://via.placeholder.com/400x400/1A1030/7C3AED?text=Purple+Mango";
+  const utilityType = nft?.utilityType || "collectible";
 
   return (
     <div className="group relative flex flex-col overflow-hidden rounded-2xl bg-surface border border-border-color transition-all hover:border-primary/50 hover:shadow-[0_0_20px_rgba(124,58,237,0.15)]">
@@ -36,15 +38,19 @@ export function NFTCard({ listing }: NFTCardProps) {
 
       {/* Content */}
       <div className="flex flex-col p-4 flex-1">
-        <h3 className="font-heading text-lg font-bold text-white truncate">{name}</h3>
-        <p className="text-sm font-mono text-muted mb-4">{truncateAddress(mint)}</p>
+        <h3 className="font-heading text-lg font-bold text-white truncate">
+          {name}
+        </h3>
+        <p className="text-sm font-mono text-muted mb-4">{mint}</p>
 
         <div className="mt-auto flex items-center justify-between">
           <div className="flex flex-col">
             <span className="text-xs text-muted">Price</span>
-            <span className="font-medium text-white font-mono">{lamportsToSol(price)} SOL</span>
+            <span className="font-medium text-white font-mono">
+              {formatSol(price)} SOL
+            </span>
           </div>
-          
+
           <button className="relative z-20 rounded-full bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/50">
             Buy
           </button>

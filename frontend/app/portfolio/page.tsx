@@ -8,7 +8,7 @@ import { PublicKey } from "@solana/web3.js";
 import { Metadata } from "@metaplex-foundation/mpl-token-metadata";
 import { api } from "@/lib/api";
 import { Listing, Sale, NFT } from "@/types";
-import { lamportsToSol, truncateAddress } from "@/lib/utils";
+import { formatSol, truncateAddress } from "@/lib/utils";
 
 type PortfolioResponse = {
   stats?: {
@@ -28,6 +28,9 @@ const TOKEN_METADATA_PROGRAM_ID = new PublicKey(
 );
 
 const trimNullChars = (value: string) => value.replace(/\0/g, "").trim();
+
+const isNetworkError = (error: unknown) =>
+  error instanceof Error && /Failed to fetch|NetworkError/i.test(error.message);
 
 const toChainNFT = ({
   mint,
@@ -65,6 +68,7 @@ export default function PortfolioPage() {
   const wallet = publicKey?.toBase58() || "";
   const [chainOwned, setChainOwned] = useState<NFT[]>([]);
   const [chainLoading, setChainLoading] = useState(false);
+  const [chainWarning, setChainWarning] = useState("");
 
   const { data, isLoading, error } = useSWR<PortfolioResponse>(
     connected ? ["/portfolio", wallet] : null,
@@ -134,7 +138,7 @@ export default function PortfolioPage() {
                     "",
                 ),
                 owner: wallet,
-                creator: metadataAccount.updateAuthority || wallet,
+                creator: metadataAccount.updateAuthority?.toBase58() || wallet,
               });
             }),
         );
@@ -151,8 +155,12 @@ export default function PortfolioPage() {
         );
       } catch (chainError) {
         if (!cancelled) {
-          console.error("Portfolio chain fallback error:", chainError);
           setChainOwned([]);
+          if (isNetworkError(chainError)) {
+            setChainWarning(
+              "Chain RPC unreachable. Showing backend data only.",
+            );
+          }
         }
       } finally {
         if (!cancelled) setChainLoading(false);
@@ -205,9 +213,7 @@ export default function PortfolioPage() {
         <h1 className="font-heading text-4xl font-bold text-white mb-4">
           Portfolio
         </h1>
-        <p className="text-muted">
-          Failed to load portfolio for {truncateAddress(wallet)}.
-        </p>
+        <p className="text-muted">Failed to load portfolio for {wallet}.</p>
       </div>
     );
   }
@@ -228,7 +234,7 @@ export default function PortfolioPage() {
         <h1 className="font-heading text-4xl font-bold text-white">
           Portfolio
         </h1>
-        <p className="mt-2 text-muted">Wallet {truncateAddress(wallet)}.</p>
+        <p className="mt-2 text-muted">Wallet {wallet}.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 mb-10">
@@ -266,9 +272,7 @@ export default function PortfolioPage() {
                   className="block rounded-2xl border border-border-color bg-background/20 p-4 transition-colors hover:border-primary/50 hover:bg-background/30"
                 >
                   <div className="font-medium text-white">{nft.name}</div>
-                  <div className="text-sm text-muted">
-                    {truncateAddress(nft.mint)}
-                  </div>
+                  <div className="text-sm text-muted">{nft.mint}</div>
                 </Link>
               ))
             )}
@@ -292,14 +296,12 @@ export default function PortfolioPage() {
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <div className="font-medium text-white">
-                        {listing.nft?.name || truncateAddress(listing.mint)}
+                        {listing.nft?.name || listing.mint}
                       </div>
-                      <div className="text-sm text-muted">
-                        {truncateAddress(listing.mint)}
-                      </div>
+                      <div className="text-sm text-muted">{listing.mint}</div>
                     </div>
                     <div className="font-mono text-secondary">
-                      {lamportsToSol(listing.price).toFixed(2)} SOL
+                      {formatSol(listing.price)} SOL
                     </div>
                   </div>
                 </Link>
@@ -325,14 +327,14 @@ export default function PortfolioPage() {
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <div className="font-medium text-white">
-                        {sale.nft?.name || truncateAddress(sale.mint)}
+                        {sale.nft?.name || sale.mint}
                       </div>
                       <div className="text-sm text-muted">
-                        From {truncateAddress(sale.seller)}
+                        From {sale.seller}
                       </div>
                     </div>
                     <div className="font-mono text-primary">
-                      {lamportsToSol(sale.price).toFixed(2)} SOL
+                      {formatSol(sale.price)} SOL
                     </div>
                   </div>
                 </Link>
@@ -358,14 +360,12 @@ export default function PortfolioPage() {
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <div className="font-medium text-white">
-                        {sale.nft?.name || truncateAddress(sale.mint)}
+                        {sale.nft?.name || sale.mint}
                       </div>
-                      <div className="text-sm text-muted">
-                        To {truncateAddress(sale.buyer)}
-                      </div>
+                      <div className="text-sm text-muted">To {sale.buyer}</div>
                     </div>
                     <div className="font-mono text-success">
-                      {lamportsToSol(sale.price).toFixed(2)} SOL
+                      {formatSol(sale.price)} SOL
                     </div>
                   </div>
                 </Link>

@@ -3,7 +3,7 @@
 import useSWR from "swr";
 import { api } from "@/lib/api";
 import { Sale } from "@/types";
-import { lamportsToSol, truncateAddress } from "@/lib/utils";
+import { formatSol, truncateAddress } from "@/lib/utils";
 
 interface SalesResponse {
   sales: Sale[];
@@ -45,14 +45,14 @@ export default function ActivityPage() {
             >
               <div>
                 <div className="text-white font-medium">
-                  {sale.nft?.name || truncateAddress(sale.mint)}
+                  {sale.nft?.name || sale.mint}
                 </div>
                 <div className="text-sm text-muted">
-                  {truncateAddress(sale.seller)} → {truncateAddress(sale.buyer)}
+                  {sale.seller} → {sale.buyer}
                 </div>
               </div>
               <div className="font-mono text-secondary">
-                {lamportsToSol(sale.price).toFixed(2)} SOL
+                {formatSol(sale.price)} SOL
               </div>
             </div>
           ))

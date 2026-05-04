@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { api } from "@/lib/api";
-import { lamportsToSol, truncateAddress } from "@/lib/utils";
+import { formatSol, truncateAddress } from "@/lib/utils";
 import { UtilityBadge } from "@/components/nft/UtilityBadge";
 import NFTDetailLoading from "./loading";
 import { Listing, NFT } from "@/types";
@@ -22,6 +22,9 @@ const TOKEN_METADATA_PROGRAM_ID = new PublicKey(
 );
 
 const trimNullChars = (value: string) => value.replace(/\0/g, "").trim();
+
+const isNetworkError = (error: unknown) =>
+  error instanceof Error && /Failed to fetch|NetworkError/i.test(error.message);
 
 const toNFT = ({
   mint,
@@ -154,10 +157,18 @@ export default function NFTDetailPage({ params }: PageProps) {
 
           setListingData(null);
         } catch (chainError) {
-          console.error("NFT chain fallback error:", chainError);
-          setErrorMessage("NFT not found on backend or chain.");
+          if (!cancelled && !backendNft) {
+            setErrorMessage(
+              isNetworkError(chainError)
+                ? "Unable to reach chain. Showing backend data if available."
+                : "NFT not found on backend or chain.",
+            );
+          }
         } finally {
-          if (!cancelled) setIsLoading(false);
+          if (!cancelled) {
+            setBackendNft(backendNft);
+            setIsLoading(false);
+          }
         }
       } catch (error) {
         if (!cancelled) {
@@ -253,7 +264,7 @@ export default function NFTDetailPage({ params }: PageProps) {
                 className="font-mono text-white truncate"
                 title={nftData.creator}
               >
-                {truncateAddress(nftData.creator)}
+                {nftData.creator}
               </span>
             </div>
             <div className="bg-surface border border-border-color p-4 rounded-xl flex flex-col">
@@ -264,7 +275,7 @@ export default function NFTDetailPage({ params }: PageProps) {
                 className="font-mono text-white truncate"
                 title={nftData.owner}
               >
-                {truncateAddress(nftData.owner)} {isOwner && "(You)"}
+                {nftData.owner} {isOwner && "(You)"}
               </span>
             </div>
           </div>
@@ -276,7 +287,7 @@ export default function NFTDetailPage({ params }: PageProps) {
                 <span className="text-sm text-muted mb-2">Current Price</span>
                 <div className="flex items-baseline gap-2 mb-6">
                   <span className="font-mono text-4xl font-bold text-white">
-                    {lamportsToSol(listingData.price)}
+                    {formatSol(listingData.price)}
                   </span>
                   <span className="text-xl text-primary font-bold">SOL</span>
                 </div>
