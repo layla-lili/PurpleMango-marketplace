@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -96,9 +97,11 @@ func (a *APIServer) health(c *gin.Context) {
 
 func (a *APIServer) aiHealth(c *gin.Context) {
 	baseURL := ollamaBaseURL()
-	available := false
 	model := ollamaModel()
 
+	result := gin.H{}
+
+	available := false
 	client := &http.Client{Timeout: 3 * time.Second}
 	req, err := http.NewRequest(http.MethodGet, strings.TrimRight(baseURL, "/")+"/api/tags", nil)
 	if err == nil {
@@ -110,11 +113,40 @@ func (a *APIServer) aiHealth(c *gin.Context) {
 		}
 	}
 
-	c.JSON(200, gin.H{
-		"available": available,
-		"base_url":  baseURL,
-		"model":     model,
-	})
+	result["ollama"] = gin.H{"available": available, "base_url": baseURL, "model": model}
+
+	// Image generation template probe (best-effort)
+	imgTemplate := os.Getenv("IMAGE_GENERATION_URL_TEMPLATE")
+	if imgTemplate == "" {
+		imgTemplate = "https://image.pollinations.ai/prompt/{prompt}"
+	}
+
+	resolved := strings.ReplaceAll(imgTemplate, "{prompt}", url.QueryEscape("test"))
+	imgAvailable := false
+	if u, err := url.Parse(resolved); err == nil {
+		probeClient := &http.Client{Timeout: 3 * time.Second}
+		// prefer HEAD
+		if reqHead, err := http.NewRequest(http.MethodHead, u.String(), nil); err == nil {
+			if resp, err := probeClient.Do(reqHead); err == nil {
+				_ = resp.Body.Close()
+				if resp.StatusCode >= 200 && resp.StatusCode < 400 {
+					imgAvailable = true
+				}
+			}
+		}
+		if !imgAvailable {
+			if resp, err := probeClient.Get(u.String()); err == nil {
+				_ = resp.Body.Close()
+				if resp.StatusCode >= 200 && resp.StatusCode < 400 {
+					imgAvailable = true
+				}
+			}
+		}
+	}
+
+	result["image_service"] = gin.H{"available": imgAvailable, "url_template": imgTemplate}
+
+	c.JSON(200, result)
 }
 
 type generateImageRequest struct {
@@ -462,14 +494,8 @@ func ollamaModel() string {
 }
 
 func generateAIImage(prompt string) (string, string, error) {
-	baseURL := strings.TrimRight(ollamaBaseURL(), "/")
-	model := ollamaModel()
-
-	if text, err := callOllamaGenerate(baseURL, model, fmt.Sprintf(
-		"Create a concise visual concept for a marketplace NFT based on: %s. Reply with a short art direction sentence only.", prompt,
-	)); err == nil && text != "" {
-		prompt = text
-		return svgDataURL(prompt), "fallback-svg+ollama", nil
+	if image, err := fetchGeneratedImage(prompt); err == nil && image != "" {
+		return image, "image-service", nil
 	}
 
 	return svgDataURL(prompt), "fallback-svg", nil
@@ -484,19 +510,58 @@ func generateAIMetadata(image string, prompt string) (map[string]any, string, er
 	}
 
 	if text, err := callOllamaGenerate(baseURL, model, fmt.Sprintf(
-		"Generate a short NFT title and one-sentence description for this concept: %s. Format as JSON with fields title and description.", prompt,
+		"Generate a short NFT title and one-sentence description for this concept: %s. Return strict JSON with keys name, symbol, description, and optional attributes.", prompt,
 	)); err == nil && text != "" {
+		var parsed struct {
+			Name        string           `json:"name"`
+			Symbol      string           `json:"symbol"`
+			Description string           `json:"description"`
+			Attributes  []map[string]any `json:"attributes"`
+		}
+		cleaned := strings.TrimSpace(text)
+		cleaned = strings.TrimPrefix(cleaned, "```json")
+		cleaned = strings.TrimPrefix(cleaned, "```")
+		cleaned = strings.TrimSuffix(cleaned, "```")
+		cleaned = strings.TrimSpace(cleaned)
+		if err := json.Unmarshal([]byte(cleaned), &parsed); err == nil {
+			name := strings.TrimSpace(parsed.Name)
+			if name == "" {
+				name = fallbackName(prompt)
+			}
+			symbol := strings.TrimSpace(parsed.Symbol)
+			if symbol == "" {
+				symbol = fallbackSymbol(prompt)
+			}
+			description := strings.TrimSpace(parsed.Description)
+			if description == "" {
+				description = fallbackDescription(prompt)
+			}
+			attributes := []map[string]any{
+				{"trait_type": "Prompt", "value": truncateForAttribute(prompt, 48)},
+				{"trait_type": "Source", "value": "ollama"},
+			}
+			if len(parsed.Attributes) > 0 {
+				attributes = parsed.Attributes
+			}
+			metadata := map[string]any{
+				"name":        name,
+				"symbol":      symbol,
+				"description": description,
+				"attributes":  attributes,
+			}
+			return metadata, "ollama-metadata", nil
+		}
+
 		metadata := map[string]any{
 			"name":        fallbackName(prompt),
 			"symbol":      fallbackSymbol(prompt),
-			"description": fallbackDescription(prompt),
-			"attributes": []map[string]string{
+			"description": text,
+			"attributes": []map[string]any{
 				{"trait_type": "Prompt", "value": truncateForAttribute(prompt, 48)},
-				{"trait_type": "Source", "value": "ollama"},
+				{"trait_type": "Source", "value": "ollama-text"},
 			},
 		}
-		_ = text
-		return metadata, "fallback-metadata+ollama", nil
+		return metadata, "ollama-text-metadata", nil
 	}
 
 	metadata := map[string]any{
@@ -510,6 +575,50 @@ func generateAIMetadata(image string, prompt string) (map[string]any, string, er
 	}
 
 	return metadata, "fallback-metadata", nil
+}
+
+func fetchGeneratedImage(prompt string) (string, error) {
+	template := imageGenerationTemplate()
+	resolved := strings.ReplaceAll(template, "{prompt}", url.PathEscape(prompt))
+
+	req, err := http.NewRequest(http.MethodGet, resolved, nil)
+	if err != nil {
+		return "", err
+	}
+
+	client := &http.Client{Timeout: 20 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("image service returned status %d", resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+
+	contentType := resp.Header.Get("Content-Type")
+	if contentType == "" {
+		contentType = "image/png"
+	} else if idx := strings.Index(contentType, ";"); idx >= 0 {
+		contentType = contentType[:idx]
+	}
+
+	return fmt.Sprintf("data:%s;base64,%s", contentType, base64.StdEncoding.EncodeToString(body)), nil
+}
+
+func imageGenerationTemplate() string {
+	template := strings.TrimSpace(os.Getenv("IMAGE_GENERATION_URL_TEMPLATE"))
+	if template != "" {
+		return template
+	}
+
+	return "https://image.pollinations.ai/prompt/{prompt}?width=1024&height=1024&nologo=true"
 }
 
 func callOllamaGenerate(baseURL, model, prompt string) (string, error) {

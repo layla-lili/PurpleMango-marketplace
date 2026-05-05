@@ -9,20 +9,53 @@ export function truncateAddress(address: string, chars = 4): string {
   return `${address.slice(0, chars)}...${address.slice(-chars)}`;
 }
 
-export function lamportsToSol(lamports: number): number {
-  return lamports / 1e9;
+export function lamportsToSol(lamports: number | bigint): number {
+  return Number(lamports) / 1e9;
 }
 
-export function solToLamports(sol: number): number {
-  return Math.round(sol * 1e9);
+export function solToLamports(sol: number): bigint {
+  return BigInt(Math.round(sol * 1e9));
 }
 
-export function formatSol(lamports: number): string {
-  const sol = lamportsToSol(lamports);
-  if (sol === 0) return "0";
-  if (sol >= 1)
-    return sol.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  if (sol >= 0.0001)
-    return sol.toLocaleString(undefined, { maximumFractionDigits: 6 });
-  return sol.toFixed(9).replace(/0+$/, "");
+function formatIntegerWithCommas(s: string): string {
+  return s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+export function formatSol(lamports: number | bigint): string {
+  try {
+    const lam =
+      typeof lamports === "bigint" ? lamports : BigInt(Math.trunc(lamports));
+
+    const billion = 1_000_000_000n;
+    const whole = lam / billion; // SOL integer part
+    const rem = lam % billion; // remaining lamports
+
+    if (whole > 0n) {
+      // show with two decimal places
+      const fracHundred = (rem + 5_000_000n) / 10_000_000n; // 0..100 with rounding
+      let wholeAdj = whole;
+      let frac = Number(fracHundred);
+      if (frac >= 100) {
+        wholeAdj = wholeAdj + 1n;
+        frac = 0;
+      }
+      const wholeStr = formatIntegerWithCommas(wholeAdj.toString());
+      return `${wholeStr}.${frac.toString().padStart(2, "0")}`;
+    }
+
+    // For sol < 1, produce variable precision
+    const smallSol = Number(rem) / 1e9;
+    if (smallSol === 0) return "0";
+    if (smallSol >= 0.0001)
+      return smallSol.toLocaleString(undefined, { maximumFractionDigits: 6 });
+    return smallSol.toFixed(9).replace(/0+$/, "");
+  } catch (e) {
+    const sol = Number(lamports) / 1e9;
+    if (sol === 0) return "0";
+    if (sol >= 1)
+      return sol.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    if (sol >= 0.0001)
+      return sol.toLocaleString(undefined, { maximumFractionDigits: 6 });
+    return sol.toFixed(9).replace(/0+$/, "");
+  }
 }

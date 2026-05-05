@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ConnectWalletButton } from "@/components/wallet/ConnectWalletButton";
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { useEffect, useState } from "react";
+import { formatSol } from "@/lib/utils";
 
 export function Header() {
   const pathname = usePathname();
@@ -40,11 +43,75 @@ export function Header() {
           ))}
         </nav>
 
-        {/* Wallet Button */}
+        {/* Wallet Button + RPC indicator */}
         <div className="flex items-center space-x-4">
+          <RPCIndicator />
           <ConnectWalletButton className="wallet-button" />
         </div>
       </div>
     </header>
+  );
+}
+
+function RPCIndicator() {
+  const { connection } = useConnection();
+  const { publicKey, connected } = useWallet();
+  const [balanceLamports, setBalanceLamports] = useState<
+    number | bigint | null
+  >(null);
+
+  const endpoint =
+    (connection as any)?.rpcEndpoint ?? (connection as any)?._rpcEndpoint ?? "";
+
+  const cluster = endpoint.includes("devnet")
+    ? "devnet"
+    : endpoint.includes("testnet")
+      ? "testnet"
+      : endpoint.includes("mainnet")
+        ? "mainnet"
+        : endpoint.includes("127.0.0.1") || endpoint.includes("localhost")
+          ? "localnet"
+          : "unknown";
+
+  useEffect(() => {
+    let mounted = true;
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    const fetchBalance = async () => {
+      try {
+        if (!publicKey) {
+          if (mounted) setBalanceLamports(null);
+          return;
+        }
+        const lamports = await connection.getBalance(publicKey);
+        if (mounted) setBalanceLamports(lamports);
+      } catch (err) {
+        if (mounted) setBalanceLamports(null);
+      }
+    };
+
+    if (connected && cluster === "localnet") {
+      fetchBalance();
+      timer = setInterval(fetchBalance, 30_000);
+    } else {
+      setBalanceLamports(null);
+    }
+
+    return () => {
+      mounted = false;
+      if (timer) clearInterval(timer);
+    };
+  }, [connection, publicKey, connected, cluster]);
+
+  return (
+    <div className="rounded-full px-3 py-1 text-sm font-mono text-muted bg-surface/80 flex items-center gap-3">
+      <span className="text-xs text-muted mr-2">{cluster}</span>
+      <span className="text-white truncate">{endpoint}</span>
+      {cluster === "localnet" && balanceLamports != null && (
+        <span className="ml-2 text-sm font-mono text-white">
+          {formatSol(balanceLamports)} SOL
+        </span>
+      )}
+    </div>
   );
 }

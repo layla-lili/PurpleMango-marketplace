@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { Metaplex, walletAdapterIdentity } from "@metaplex-foundation/js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
@@ -54,6 +55,8 @@ const toBase64JsonDataUri = (payload: unknown) => {
 export default function AIWeightedMintPage() {
   const { connection } = useConnection();
   const wallet = useWallet();
+  const router = useRouter();
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { data: aiHealth } = useSWR<AIHealth>(
     "/ai/health",
     () => api.aiHealth(),
@@ -87,6 +90,14 @@ export default function AIWeightedMintPage() {
     () => !!imageResult?.image,
     [imageResult],
   );
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleGenerateImage = async () => {
     setBusy("image");
@@ -181,6 +192,9 @@ export default function AIWeightedMintPage() {
         mintAddress: nft.mint.address.toBase58(),
         signature: response.signature,
       });
+      redirectTimerRef.current = setTimeout(() => {
+        router.push(`/nft/${nft.mint.address.toBase58()}`);
+      }, 1400);
     } catch (err: unknown) {
       console.error("mint error (raw):", err);
       try {
