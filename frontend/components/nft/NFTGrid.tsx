@@ -241,16 +241,16 @@ export function NFTGrid() {
               />
             ),
           )}
-        {selectedListing && (
-          <BuyModal
-            listing={selectedListing}
-            open={buyOpen}
-            onClose={() => {
-              setBuyOpen(false);
-              setSelectedListing(null);
-            }}
-          />
-        )}
+          {selectedListing && (
+            <BuyModal
+              listing={selectedListing}
+              open={buyOpen}
+              onClose={() => {
+                setBuyOpen(false);
+                setSelectedListing(null);
+              }}
+            />
+          )}
         </div>
       )}
 

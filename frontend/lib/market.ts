@@ -30,12 +30,18 @@ const ESCROW_PROGRAM_ID = new PublicKey([
 ]);
 
 export function deriveMarketplacePDA() {
-  return PublicKey.findProgramAddressSync([Buffer.from("marketplace")], PROGRAM_ID);
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("marketplace")],
+    PROGRAM_ID,
+  );
 }
 
 export async function getMarketplaceTreasury(connection: Connection) {
   const [marketplacePDA] = deriveMarketplacePDA();
-  const accountInfo = await connection.getAccountInfo(marketplacePDA, "confirmed");
+  const accountInfo = await connection.getAccountInfo(
+    marketplacePDA,
+    "confirmed",
+  );
 
   if (!accountInfo?.data) {
     throw new Error("Marketplace account is not initialized.");
@@ -181,7 +187,8 @@ export async function buildBuyTransaction({
   const [buyerATA] = await deriveSellerATA(buyer, mint);
   const [escrowATA] = await deriveEscrowTokenAccount(listingPDA, mint);
   const [marketplacePDA] = deriveMarketplacePDA();
-  const treasuryAccount = treasury ?? (await getMarketplaceTreasury(connection));
+  const treasuryAccount =
+    treasury ?? (await getMarketplaceTreasury(connection));
 
   const keys = [
     { pubkey: listingPDA, isSigner: false, isWritable: true },
@@ -200,7 +207,14 @@ export async function buildBuyTransaction({
   const data = Buffer.from(BUY_NFT_DISCRIM);
   const ix = new TransactionInstruction({ keys, programId: PROGRAM_ID, data });
   const tx = new Transaction().add(ix);
-  return { tx, listingPDA, buyerATA, escrowATA, marketplacePDA, treasury: treasuryAccount };
+  return {
+    tx,
+    listingPDA,
+    buyerATA,
+    escrowATA,
+    marketplacePDA,
+    treasury: treasuryAccount,
+  };
 }
 
 export async function buildCancelTransaction({
