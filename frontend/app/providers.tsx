@@ -6,10 +6,10 @@ import {
   WalletProvider,
 } from "@solana/wallet-adapter-react";
 import { WalletAdapter } from "@solana/wallet-adapter-base";
+import { SOLANA_RPC_URL } from "@/lib/solana";
 
 export const Providers: FC<{ children: ReactNode }> = ({ children }) => {
-  // Using local test validator for development as configured
-  const endpoint = useMemo(() => "http://127.0.0.1:8899", []);
+  const endpoint = useMemo(() => SOLANA_RPC_URL, []);
 
   const [wallets, setWallets] = useState<WalletAdapter[]>([]);
 

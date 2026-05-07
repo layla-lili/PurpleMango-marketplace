@@ -29,6 +29,33 @@ type RawListing = {
   createdAt?: string;
   updatedAt?: string;
   deletedAt?: string | null;
+  nft?: RawNFT;
+  NFT?: RawNFT;
+};
+
+type RawNFT = {
+  mint?: string;
+  Mint?: string;
+  name?: string;
+  Name?: string;
+  symbol?: string;
+  Symbol?: string;
+  description?: string;
+  Description?: string;
+  image?: string;
+  Image?: string;
+  creator?: string;
+  Creator?: string;
+  owner?: string;
+  Owner?: string;
+  utilityType?: string;
+  UtilityType?: string;
+  attributes?: Record<string, string | number>;
+  Attributes?: Record<string, string | number>;
+  createdAt?: string;
+  CreatedAt?: string;
+  updatedAt?: string;
+  UpdatedAt?: string;
 };
 
 type RawSale = {
@@ -59,6 +86,28 @@ type RawSale = {
 const toNumber = (value?: number | string) =>
   typeof value === "string" ? Number(value) : (value ?? 0);
 
+const toSafeImage = (image?: string) => {
+  if (!image) return "/file.svg";
+  return image.includes("via.placeholder.com") ? "/file.svg" : image;
+};
+
+const normalizeNFT = (nft?: RawNFT) => {
+  if (!nft) return undefined;
+  return {
+    mint: nft.mint ?? nft.Mint ?? "",
+    name: nft.name ?? nft.Name ?? "",
+    symbol: nft.symbol ?? nft.Symbol ?? "",
+    description: nft.description ?? nft.Description ?? "",
+    image: toSafeImage(nft.image ?? nft.Image),
+    creator: nft.creator ?? nft.Creator ?? "",
+    owner: nft.owner ?? nft.Owner ?? "",
+    utilityType: nft.utilityType ?? nft.UtilityType ?? "collectible",
+    attributes: nft.attributes ?? nft.Attributes ?? {},
+    createdAt: nft.createdAt ?? nft.CreatedAt ?? "",
+    updatedAt: nft.updatedAt ?? nft.UpdatedAt ?? "",
+  };
+};
+
 const normalizeListing = (listing: RawListing) => ({
   id: String(
     listing.ID ??
@@ -75,7 +124,7 @@ const normalizeListing = (listing: RawListing) => ({
   active: listing.Active ?? listing.active ?? false,
   createdAt: listing.CreatedAt ?? listing.createdAt ?? "",
   updatedAt: listing.UpdatedAt ?? listing.updatedAt ?? "",
-  nft: undefined,
+  nft: normalizeNFT(listing.nft ?? listing.NFT),
   signature: listing.Signature ?? listing.signature ?? "",
 });
 
@@ -161,6 +210,9 @@ export const api = {
     return {
       ...data,
       active_listings: Array.isArray(data.active_listings)
+        ? data.active_listings.map(normalizeListing)
+        : [],
+      listed: Array.isArray(data.active_listings)
         ? data.active_listings.map(normalizeListing)
         : [],
       purchases: Array.isArray(data.purchases)

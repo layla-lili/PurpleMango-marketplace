@@ -1,11 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { api } from "@/lib/api";
 import { NFTCard } from "@/components/nft/NFTCard";
+import { BuyModal } from "@/components/market/BuyModal";
 import { Listing } from "@/types";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Connection, PublicKey } from "@solana/web3.js";
+import { Metadata } from "@metaplex-foundation/mpl-token-metadata";
+
+const TOKEN_METADATA_PROGRAM_ID = new PublicKey(
+  "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+);
+
+const trimNullChars = (value: string) => value.replace(/\0/g, "").trim();
+
+const isFallbackListing = (listing: Listing) => {
+  const name = listing.nft?.name || "";
+  const image = listing.nft?.image || "";
+  return (
+    !name ||
+    name.startsWith("NFT ") ||
+    image === "/file.svg" ||
+    image.includes("via.placeholder.com")
+  );
+};
 
 function NFTGridSkeleton({ count = 12 }: { count?: number }) {
   return (
@@ -24,9 +44,12 @@ function NFTGridSkeleton({ count = 12 }: { count?: number }) {
 }
 
 export function NFTGrid() {
+  const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
+  const [buyOpen, setBuyOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [type, setType] = useState<string>("all");
   const [sort, setSort] = useState<string>("recent");
+  const [hydratedListings, setHydratedListings] = useState<Listing[]>([]);
 
   const limit = 12;
   const offset = (page - 1) * limit;
@@ -45,6 +68,118 @@ export function NFTGrid() {
   const listings: Listing[] = data?.listings || [];
   const total = data?.total || 0;
   const hasMore = offset + limit < total;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const hydrateListings = async () => {
+      if (!listings.length) {
+        setHydratedListings([]);
+        return;
+      }
+
+      const rpcUrl =
+        process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "http://127.0.0.1:8899";
+      const connection = new Connection(rpcUrl, "confirmed");
+
+      const next = await Promise.all(
+        listings.map(async (listing) => {
+          if (!isFallbackListing(listing)) return listing;
+
+          try {
+            const mintKey = new PublicKey(listing.mint);
+            const [metadataPda] = PublicKey.findProgramAddressSync(
+              [
+                new TextEncoder().encode("metadata"),
+                TOKEN_METADATA_PROGRAM_ID.toBuffer(),
+                mintKey.toBuffer(),
+              ],
+              TOKEN_METADATA_PROGRAM_ID,
+            );
+
+            const metadataAccount = await Metadata.fromAccountAddress(
+              connection,
+              metadataPda,
+            );
+
+            const metadataUri = trimNullChars(metadataAccount.data.uri);
+            let metadataJson: Record<string, unknown> = {};
+
+            if (metadataUri) {
+              try {
+                const response = await fetch(metadataUri);
+                if (response.ok) {
+                  metadataJson = await response.json();
+                }
+              } catch {
+                // Keep account metadata-only fallback.
+              }
+            }
+
+            return {
+              ...listing,
+              nft: {
+                mint: listing.mint,
+                name:
+                  trimNullChars(metadataAccount.data.name) ||
+                  listing.nft?.name ||
+                  `NFT ${listing.mint.slice(0, 8)}`,
+                symbol:
+                  trimNullChars(metadataAccount.data.symbol) ||
+                  listing.nft?.symbol ||
+                  "NFT",
+                description:
+                  String(
+                    metadataJson.description ||
+                      metadataJson.name ||
+                      listing.nft?.description ||
+                      "",
+                  ) || "No description provided.",
+                image:
+                  String(
+                    metadataJson.image ||
+                      (
+                        metadataJson.properties as {
+                          files?: { uri?: string }[];
+                        }
+                      )?.files?.[0]?.uri ||
+                      listing.nft?.image ||
+                      "/file.svg",
+                  ) || "/file.svg",
+                creator:
+                  metadataAccount.updateAuthority?.toBase58() ||
+                  listing.nft?.creator ||
+                  listing.seller,
+                owner: listing.nft?.owner || listing.seller,
+                utilityType: listing.nft?.utilityType || "collectible",
+                attributes: listing.nft?.attributes || {},
+                createdAt:
+                  listing.nft?.createdAt ||
+                  listing.createdAt ||
+                  new Date().toISOString(),
+                updatedAt:
+                  listing.nft?.updatedAt ||
+                  listing.updatedAt ||
+                  new Date().toISOString(),
+              },
+            } satisfies Listing;
+          } catch {
+            return listing;
+          }
+        }),
+      );
+
+      if (!cancelled) {
+        setHydratedListings(next);
+      }
+    };
+
+    void hydrateListings();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [listings]);
 
   return (
     <div className="space-y-6">
@@ -94,12 +229,28 @@ export function NFTGrid() {
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          {listings.map((listing, index) => (
-            <NFTCard
-              key={listing.signature || listing.mint || String(index)}
-              listing={listing}
-            />
-          ))}
+          {(hydratedListings.length ? hydratedListings : listings).map(
+            (listing, index) => (
+              <NFTCard
+                key={listing.signature || listing.mint || String(index)}
+                listing={listing}
+                onBuy={(l) => {
+                  setSelectedListing(l);
+                  setBuyOpen(true);
+                }}
+              />
+            ),
+          )}
+        {selectedListing && (
+          <BuyModal
+            listing={selectedListing}
+            open={buyOpen}
+            onClose={() => {
+              setBuyOpen(false);
+              setSelectedListing(null);
+            }}
+          />
+        )}
         </div>
       )}
 

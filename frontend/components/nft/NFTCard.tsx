@@ -6,16 +6,15 @@ import { Listing } from "@/types";
 
 interface NFTCardProps {
   listing: Listing;
+  onBuy?: (listing: Listing) => void;
 }
 
-export function NFTCard({ listing }: NFTCardProps) {
+export function NFTCard({ listing, onBuy }: NFTCardProps) {
   const { nft, price, mint } = listing;
 
   // Fallback defaults if NFT data hasn't fully hydrated yet
   const name = nft?.name || `Token ${mint.slice(0, 8)}...`;
-  const image =
-    nft?.image ||
-    "https://via.placeholder.com/400x400/1A1030/7C3AED?text=Purple+Mango";
+  const image = nft?.image || "/file.svg";
   const utilityType = nft?.utilityType || "collectible";
 
   return (
@@ -51,7 +50,10 @@ export function NFTCard({ listing }: NFTCardProps) {
             </span>
           </div>
 
-          <button className="relative z-20 rounded-full bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/50">
+          <button
+            onClick={() => onBuy?.(listing)}
+            className="relative z-20 rounded-full bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/50"
+          >
             Buy
           </button>
         </div>

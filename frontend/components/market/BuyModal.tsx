@@ -1,10 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useWallet } from "@solana/wallet-adapter-react";
+import { useRouter } from "next/navigation";
+import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 import { Listing } from "@/types";
 import { lamportsToSol } from "@/lib/utils";
 import { Modal } from "@/components/ui/Modal";
+import { PublicKey } from "@solana/web3.js";
+import {
+  buildBuyTransaction,
+  buildInitializeMarketplaceTransaction,
+  deriveMarketplacePDA,
+  getMarketplaceTreasury,
+} from "@/lib/market";
 
 type BuyModalProps = {
   listing: Listing;
@@ -12,9 +20,66 @@ type BuyModalProps = {
   onClose: () => void;
 };
 
+function formatUnknownError(err: unknown): string {
+  if (err instanceof Error) {
+    const maybeLogs = (err as { logs?: string[] }).logs;
+    if (Array.isArray(maybeLogs) && maybeLogs.length > 0) {
+      return `${err.message} | Logs: ${maybeLogs.join(" | ")}`;
+    }
+    return err.message;
+  }
+
+  if (typeof err === "object" && err !== null) {
+    const anyErr = err as {
+      message?: string;
+      error?: { message?: string; logs?: string[]; errorMessage?: string };
+      logs?: string[];
+      name?: string;
+    };
+
+    const message =
+      anyErr.error?.message ||
+      anyErr.error?.errorMessage ||
+      anyErr.message ||
+      anyErr.name ||
+      "Failed to submit buy transaction.";
+
+    const logs = anyErr.logs || anyErr.error?.logs;
+    if (Array.isArray(logs) && logs.length > 0) {
+      return `${message} | Logs: ${logs.join(" | ")}`;
+    }
+
+    try {
+      return `${message} | Raw: ${JSON.stringify(anyErr)}`;
+    } catch {
+      return message;
+    }
+  }
+
+  return "Failed to submit buy transaction.";
+}
+
 export function BuyModal({ listing, open, onClose }: BuyModalProps) {
-  const { connected } = useWallet();
-  const [status, setStatus] = useState<"idle" | "preparing" | "ready">("idle");
+  const { connected, publicKey, sendTransaction } = useWallet();
+  const { connection } = useConnection();
+  const router = useRouter();
+  const isOwner = publicKey?.toBase58() === listing.seller;
+  const [status, setStatus] = useState<
+    | "idle"
+    | "building"
+    | "awaiting_signature"
+    | "submitting"
+    | "confirming"
+    | "success"
+    | "error"
+  >("idle");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [signature, setSignature] = useState<string | null>(null);
+  const isBusy =
+    status === "building" ||
+    status === "awaiting_signature" ||
+    status === "submitting" ||
+    status === "confirming";
 
   const fees = useMemo(() => {
     const marketFee = Math.floor(listing.price * 0.02);
@@ -24,10 +89,119 @@ export function BuyModal({ listing, open, onClose }: BuyModalProps) {
     return { marketFee, creatorRoyalty, total };
   }, [listing.price]);
 
-  const handlePrepareBuy = () => {
-    setStatus("preparing");
-    window.setTimeout(() => setStatus("ready"), 800);
+  const handlePrepareBuy = async () => {
+    setErrorMessage(null);
+    setSignature(null);
+
+    try {
+      if (!connected || !publicKey) throw new Error("Wallet not connected.");
+
+      // Prevent seller from buying their own NFT
+      if (publicKey.toBase58() === listing.seller) {
+        throw new Error(
+          "You cannot buy your own NFT. Cancel the listing instead if you want to remove it from sale.",
+        );
+      }
+
+      setStatus("building");
+      const buyer = new PublicKey(publicKey.toBase58());
+      const seller = new PublicKey(listing.seller);
+      const mint = new PublicKey(listing.mint);
+
+      const [marketplacePDA] = deriveMarketplacePDA();
+      const marketplaceAccount = await connection.getAccountInfo(
+        marketplacePDA,
+        "confirmed",
+      );
+
+      let treasury = publicKey;
+
+      if (!marketplaceAccount) {
+        const { tx: initTx } = await buildInitializeMarketplaceTransaction({
+          authority: buyer,
+          treasury: buyer,
+          feeBasisPoints: 0,
+        });
+
+        const initLatest = await connection.getLatestBlockhash("confirmed");
+        initTx.recentBlockhash = initLatest.blockhash;
+        initTx.feePayer = publicKey;
+
+        setStatus("awaiting_signature");
+        const initSignature = await sendTransaction(initTx, connection, {
+          preflightCommitment: "confirmed",
+        });
+
+        setStatus("submitting");
+        await connection.confirmTransaction(
+          {
+            signature: initSignature,
+            blockhash: initLatest.blockhash,
+            lastValidBlockHeight: initLatest.lastValidBlockHeight,
+          },
+          "confirmed",
+        );
+
+        treasury = buyer;
+      } else {
+        treasury = await getMarketplaceTreasury(connection);
+      }
+
+      const { tx } = await buildBuyTransaction({
+        buyer,
+        seller,
+        mint,
+        connection,
+        treasury,
+      });
+      const latest = await connection.getLatestBlockhash("confirmed");
+      tx.recentBlockhash = latest.blockhash;
+      tx.feePayer = publicKey;
+
+      setStatus("awaiting_signature");
+      const sig = await sendTransaction(tx, connection, {
+        preflightCommitment: "confirmed",
+      });
+
+      setStatus("submitting");
+      setSignature(sig);
+
+      setStatus("confirming");
+      await connection.confirmTransaction(
+        {
+          signature: sig,
+          blockhash: latest.blockhash,
+          lastValidBlockHeight: latest.lastValidBlockHeight,
+        },
+        "confirmed",
+      );
+
+      setStatus("success");
+      try {
+        onClose();
+        router.push(`/nft/${listing.mint}`);
+      } catch (e) {
+        // ignore navigation errors
+      }
+    } catch (err: unknown) {
+      console.error(err);
+      setStatus("error");
+      setErrorMessage(formatUnknownError(err));
+    }
   };
+
+  const statusText =
+    status === "building"
+      ? "Building transaction..."
+      : status === "awaiting_signature"
+        ? "Awaiting wallet signature..."
+        : status === "submitting"
+          ? "Submitting transaction..."
+          : status === "confirming"
+            ? "Confirming on chain..."
+            : status === "success"
+              ? "Purchase confirmed on chain."
+              : null;
 
   return (
     <Modal
@@ -65,31 +239,46 @@ export function BuyModal({ listing, open, onClose }: BuyModalProps) {
         </div>
 
         <div className="rounded-2xl border border-border-color bg-background/20 p-4 text-sm text-muted">
-          {connected
-            ? "Your wallet is connected. This step will soon trigger the on-chain purchase flow."
-            : "Connect your wallet before continuing with the purchase flow."}
+          {isOwner
+            ? "You are the seller of this listing. To remove it from sale, use the Cancel Listing option instead."
+            : connected
+              ? "Your wallet is connected. Signing will open your wallet and submit the purchase on chain."
+              : "Connect your wallet before continuing with the purchase flow."}
         </div>
 
-        {status === "ready" ? (
+        {statusText ? (
+          <div className="rounded-2xl border border-secondary/40 bg-secondary/10 p-4 text-sm text-secondary">
+            {statusText}
+          </div>
+        ) : null}
+
+        {status === "success" && signature ? (
           <div className="rounded-2xl border border-success/40 bg-success/10 p-4 text-sm text-success">
-            Transaction scaffold ready. Hook the buy handler into the Solana
-            signer next.
+            Confirmed. Signature: {signature.slice(0, 12)}...
+            {signature.slice(-8)}
+          </div>
+        ) : null}
+
+        {status === "error" && errorMessage ? (
+          <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
+            {errorMessage}
           </div>
         ) : null}
 
         <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
           <button
             onClick={onClose}
+            disabled={isBusy}
             className="rounded-full border border-border-color px-5 py-3 font-medium text-white transition-colors hover:bg-white/5"
           >
             Cancel
           </button>
           <button
             onClick={handlePrepareBuy}
-            disabled={!connected || status === "preparing"}
+            disabled={!connected || isBusy || isOwner}
             className="rounded-full bg-secondary px-5 py-3 font-bold text-background transition-colors hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {status === "preparing" ? "Preparing..." : "Prepare Purchase"}
+            {isBusy ? "Processing..." : "Buy NFT"}
           </button>
         </div>
       </div>

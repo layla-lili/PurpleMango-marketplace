@@ -66,6 +66,12 @@ pub mod solana_nft_marketplace {
         let price = ctx.accounts.listing.price;
         let marketplace = &ctx.accounts.marketplace;
 
+        // Seller cannot buy their own NFT
+        require_keys_neq!(
+            ctx.accounts.buyer.key(),
+            ctx.accounts.seller.key(),
+            MarketplaceError::SellerCannotBuyOwn
+        );
 
         // Note: seller and nft_mint are validated implicitly via PDA seed derivation.
         // If either is wrong, the listing account will not be found and the tx fails.
@@ -442,4 +448,6 @@ pub enum MarketplaceError {
     MathOverflow,
     #[msg("Treasury account does not match marketplace treasury")]
     InvalidTreasury,
+    #[msg("Seller cannot buy their own NFT")]
+    SellerCannotBuyOwn,
 }

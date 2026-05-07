@@ -43,6 +43,14 @@ export function ActivityFeed() {
 
   const displayedEvent = sales[scrollPosition % sales.length];
 
+  if (!displayedEvent) {
+    return (
+      <div className="animate-pulse">
+        <div className="h-16 bg-surface rounded-lg border border-border-color" />
+      </div>
+    );
+  }
+
   return (
     <div className="bg-surface border border-border-color rounded-lg p-4 overflow-hidden">
       <div className="flex items-center gap-3">

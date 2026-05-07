@@ -7,6 +7,7 @@ import { Metaplex, walletAdapterIdentity } from "@metaplex-foundation/js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { TokenStandard } from "@metaplex-foundation/mpl-token-metadata";
 import { api } from "@/lib/api";
+import { SOLANA_RPC_URL } from "@/lib/solana";
 
 type AIHealth = {
   available: boolean;
@@ -151,6 +152,23 @@ export default function AIWeightedMintPage() {
     setError("");
 
     try {
+      const healthSignal = AbortSignal.timeout(5000);
+      await fetch(SOLANA_RPC_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "getHealth",
+          params: [],
+        }),
+        signal: healthSignal,
+      }).catch(() => {
+        throw new Error(
+          `Solana RPC unavailable at ${SOLANA_RPC_URL}. Start the local validator or set NEXT_PUBLIC_SOLANA_RPC_URL to a reachable RPC endpoint.`,
+        );
+      });
+
       const metaplex = Metaplex.make(connection).use(
         walletAdapterIdentity(wallet.wallet.adapter),
       );
@@ -198,11 +216,7 @@ export default function AIWeightedMintPage() {
     } catch (err: unknown) {
       console.error("mint error (raw):", err);
       try {
-        // show what RPC endpoint the client is using
-        console.log(
-          "connection rpc endpoint:",
-          (connection as any)?.rpcEndpoint ?? (connection as any)?._rpcEndpoint,
-        );
+        console.log("connection rpc endpoint:", SOLANA_RPC_URL);
 
         const e = err as any;
         if (e && typeof e.getLogs === "function") {

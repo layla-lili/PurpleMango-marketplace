@@ -26,17 +26,17 @@ export function formatSol(lamports: number | bigint): string {
     const lam =
       typeof lamports === "bigint" ? lamports : BigInt(Math.trunc(lamports));
 
-    const billion = 1_000_000_000n;
+    const billion = BigInt(1000000000);
     const whole = lam / billion; // SOL integer part
     const rem = lam % billion; // remaining lamports
 
-    if (whole > 0n) {
+    if (whole > BigInt(0)) {
       // show with two decimal places
-      const fracHundred = (rem + 5_000_000n) / 10_000_000n; // 0..100 with rounding
+      const fracHundred = (rem + BigInt(5000000)) / BigInt(10000000); // 0..100 with rounding
       let wholeAdj = whole;
       let frac = Number(fracHundred);
       if (frac >= 100) {
-        wholeAdj = wholeAdj + 1n;
+        wholeAdj = wholeAdj + BigInt(1);
         frac = 0;
       }
       const wholeStr = formatIntegerWithCommas(wholeAdj.toString());

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import useSWR from "swr";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
@@ -9,6 +10,7 @@ import { Metadata } from "@metaplex-foundation/mpl-token-metadata";
 import { api } from "@/lib/api";
 import { Listing, Sale, NFT } from "@/types";
 import { formatSol, truncateAddress } from "@/lib/utils";
+import { CancelModal } from "@/components/market/CancelModal";
 
 type PortfolioResponse = {
   stats?: {
@@ -19,6 +21,7 @@ type PortfolioResponse = {
   };
   nfts?: NFT[];
   listed?: Listing[];
+  active_listings?: Listing[];
   purchases?: Sale[];
   sales?: Sale[];
 };
@@ -63,12 +66,16 @@ const toChainNFT = ({
 });
 
 export default function PortfolioPage() {
+  const router = useRouter();
   const { publicKey, connected } = useWallet();
   const { connection } = useConnection();
   const wallet = publicKey?.toBase58() || "";
   const [chainOwned, setChainOwned] = useState<NFT[]>([]);
   const [chainLoading, setChainLoading] = useState(false);
   const [chainWarning, setChainWarning] = useState("");
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [selectedListingForCancel, setSelectedListingForCancel] =
+    useState<Listing | null>(null);
 
   const { data, isLoading, error } = useSWR<PortfolioResponse>(
     connected ? ["/portfolio", wallet] : null,
@@ -106,40 +113,73 @@ export default function PortfolioPage() {
             .map(async (account) => {
               const mint = account.account.data.parsed.info.mint as string;
               const mintKey = new PublicKey(mint);
-              const [metadataPda] = PublicKey.findProgramAddressSync(
-                [
-                  new TextEncoder().encode("metadata"),
-                  TOKEN_METADATA_PROGRAM_ID.toBuffer(),
-                  mintKey.toBuffer(),
-                ],
-                TOKEN_METADATA_PROGRAM_ID,
-              );
 
-              const metadataAccount = await Metadata.fromAccountAddress(
-                connection,
-                metadataPda,
-              );
-              const metadataUri = trimNullChars(metadataAccount.data.uri);
-              const metadataJson = await fetch(metadataUri).then((res) =>
-                res.json(),
-              );
+              try {
+                const [metadataPda] = PublicKey.findProgramAddressSync(
+                  [
+                    new TextEncoder().encode("metadata"),
+                    TOKEN_METADATA_PROGRAM_ID.toBuffer(),
+                    mintKey.toBuffer(),
+                  ],
+                  TOKEN_METADATA_PROGRAM_ID,
+                );
 
-              return toChainNFT({
-                mint,
-                name: trimNullChars(metadataAccount.data.name) || mint,
-                symbol: trimNullChars(metadataAccount.data.symbol) || "",
-                description:
-                  String(
-                    metadataJson?.description || metadataJson?.name || "",
-                  ) || "",
-                image: String(
-                  metadataJson?.image ||
-                    metadataJson?.properties?.files?.[0]?.uri ||
-                    "",
-                ),
-                owner: wallet,
-                creator: metadataAccount.updateAuthority?.toBase58() || wallet,
-              });
+                const metadataAccount = await Metadata.fromAccountAddress(
+                  connection,
+                  metadataPda,
+                );
+                const metadataUri = trimNullChars(metadataAccount.data.uri);
+
+                let metadataJson: any = {};
+                if (metadataUri) {
+                  try {
+                    const response = await fetch(metadataUri, {
+                      signal: AbortSignal.timeout(5000),
+                    });
+                    if (response.ok) {
+                      metadataJson = await response.json();
+                    }
+                  } catch (e) {
+                    // Metadata URI fetch failed, use defaults
+                    console.warn(
+                      `Failed to fetch metadata URI for ${mint}:`,
+                      e,
+                    );
+                  }
+                }
+
+                return toChainNFT({
+                  mint,
+                  name:
+                    trimNullChars(metadataAccount.data.name) ||
+                    `NFT ${mint.slice(0, 8)}`,
+                  symbol: trimNullChars(metadataAccount.data.symbol) || "NFT",
+                  description:
+                    String(
+                      metadataJson?.description || metadataJson?.name || "",
+                    ) || "Minted NFT",
+                  image: String(
+                    metadataJson?.image ||
+                      metadataJson?.properties?.files?.[0]?.uri ||
+                      `https://via.placeholder.com/400x400/1A1030/7C3AED?text=${mint.slice(0, 8)}`,
+                  ),
+                  owner: wallet,
+                  creator:
+                    metadataAccount.updateAuthority?.toBase58() || wallet,
+                });
+              } catch (e) {
+                // If no metadata exists, still show the token as an NFT
+                console.warn(`Failed to fetch metadata for ${mint}:`, e);
+                return toChainNFT({
+                  mint,
+                  name: `NFT ${mint.slice(0, 8)}`,
+                  symbol: "NFT",
+                  description: "Minted NFT without metadata",
+                  image: `https://via.placeholder.com/400x400/1A1030/7C3AED?text=${mint.slice(0, 8)}`,
+                  owner: wallet,
+                  creator: wallet,
+                });
+              }
             }),
         );
 
@@ -174,7 +214,7 @@ export default function PortfolioPage() {
     };
   }, [connected, connection, publicKey, wallet]);
 
-  const listed = data?.listed || [];
+  const listed = data?.listed || data?.active_listings || [];
   const purchases = data?.purchases || [];
   const sales = data?.sales || [];
   const owned = useMemo(() => {
@@ -288,23 +328,36 @@ export default function PortfolioPage() {
               <p className="text-muted">No active listings.</p>
             ) : (
               listed.map((listing) => (
-                <Link
+                <div
                   key={listing.id}
-                  href={`/nft/${listing.mint}`}
-                  className="block rounded-2xl border border-border-color bg-background/20 p-4 transition-colors hover:border-primary/50 hover:bg-background/30"
+                  className="rounded-2xl border border-border-color bg-background/20 p-4"
                 >
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <div className="font-medium text-white">
-                        {listing.nft?.name || listing.mint}
+                  <Link
+                    href={`/nft/${listing.mint}`}
+                    className="block transition-colors hover:text-primary mb-3"
+                  >
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <div className="font-medium text-white">
+                          {listing.nft?.name || listing.mint}
+                        </div>
+                        <div className="text-sm text-muted">{listing.mint}</div>
                       </div>
-                      <div className="text-sm text-muted">{listing.mint}</div>
+                      <div className="font-mono text-secondary">
+                        {formatSol(listing.price)} SOL
+                      </div>
                     </div>
-                    <div className="font-mono text-secondary">
-                      {formatSol(listing.price)} SOL
-                    </div>
-                  </div>
-                </Link>
+                  </Link>
+                  <button
+                    onClick={() => {
+                      setSelectedListingForCancel(listing);
+                      setCancelModalOpen(true);
+                    }}
+                    className="w-full rounded-full bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700"
+                  >
+                    Cancel Listing
+                  </button>
+                </div>
               ))
             )}
           </div>
@@ -374,6 +427,25 @@ export default function PortfolioPage() {
           </div>
         </section>
       </div>
+
+      {selectedListingForCancel && (
+        <CancelModal
+          mint={selectedListingForCancel.mint}
+          seller={selectedListingForCancel.seller}
+          open={cancelModalOpen}
+          onClose={() => {
+            setCancelModalOpen(false);
+            setSelectedListingForCancel(null);
+          }}
+          onCancel={() => {
+            // Refresh portfolio after cancel
+            setCancelModalOpen(false);
+            setSelectedListingForCancel(null);
+            // Refresh the page to show updated listings
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

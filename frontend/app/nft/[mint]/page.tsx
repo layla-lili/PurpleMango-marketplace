@@ -1,7 +1,7 @@
 "use client";
 
 import React, { use, useEffect, useState } from "react";
-import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { api } from "@/lib/api";
@@ -11,6 +11,7 @@ import NFTDetailLoading from "./loading";
 import { Listing, NFT } from "@/types";
 import { BuyModal } from "@/components/market/BuyModal";
 import { ListModal } from "@/components/market/ListModal";
+import { CancelModal } from "@/components/market/CancelModal";
 import { Metadata } from "@metaplex-foundation/mpl-token-metadata";
 
 interface PageProps {
@@ -25,6 +26,25 @@ const trimNullChars = (value: string) => value.replace(/\0/g, "").trim();
 
 const isNetworkError = (error: unknown) =>
   error instanceof Error && /Failed to fetch|NetworkError/i.test(error.message);
+
+const needsChainHydration = (nft: NFT | null) => {
+  if (!nft) return true;
+  if (!nft.name || nft.name.startsWith("NFT ")) return true;
+  if (
+    !nft.description ||
+    nft.description === "No description provided for this item."
+  ) {
+    return true;
+  }
+  if (
+    !nft.image ||
+    nft.image === "/file.svg" ||
+    nft.image.includes("via.placeholder.com")
+  ) {
+    return true;
+  }
+  return false;
+};
 
 const toNFT = ({
   mint,
@@ -59,6 +79,7 @@ const toNFT = ({
 export default function NFTDetailPage({ params }: PageProps) {
   // Extract params via React.use() unwrapping for Next.js app router
   const { mint } = use(params);
+  const router = useRouter();
   const { publicKey } = useWallet();
   const { connection } = useConnection();
   const [backendNft, setBackendNft] = useState<NFT | null>(null);
@@ -68,6 +89,7 @@ export default function NFTDetailPage({ params }: PageProps) {
   const [errorMessage, setErrorMessage] = useState("");
   const [showBuyModal, setShowBuyModal] = useState(false);
   const [showListModal, setShowListModal] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,14 +110,19 @@ export default function NFTDetailPage({ params }: PageProps) {
         if (cancelled) return;
 
         if (nftResponse.status === "fulfilled") {
-          setBackendNft(nftResponse.value);
-          setListingData(
+          const nftPayload = nftResponse.value;
+          const fallbackListing =
             listingResponse.status === "fulfilled"
               ? listingResponse.value
-              : null,
-          );
-          setIsLoading(false);
-          return;
+              : null;
+          const backendCandidate = nftPayload.listing?.nft ?? null;
+          setBackendNft(backendCandidate);
+          setListingData(nftPayload.listing ?? fallbackListing);
+
+          if (!needsChainHydration(backendCandidate)) {
+            setIsLoading(false);
+            return;
+          }
         }
 
         setListingData(
@@ -137,25 +164,26 @@ export default function NFTDetailPage({ params }: PageProps) {
             }
           }
 
-          setChainNft(
-            toNFT({
-              mint,
-              name: trimNullChars(metadataAccount.data.name) || mint,
-              symbol: trimNullChars(metadataAccount.data.symbol) || "",
-              description:
-                String(metadataJson?.description || metadataJson?.name || "") ||
+          const hydrated = toNFT({
+            mint,
+            name: trimNullChars(metadataAccount.data.name) || mint,
+            symbol: trimNullChars(metadataAccount.data.symbol) || "",
+            description:
+              String(metadataJson?.description || metadataJson?.name || "") ||
+              "",
+            image: String(
+              metadataJson?.image ||
+                metadataJson?.properties?.files?.[0]?.uri ||
                 "",
-              image: String(
-                metadataJson?.image ||
-                  metadataJson?.properties?.files?.[0]?.uri ||
-                  "",
-              ),
-              creator: metadataAccount.updateAuthority.toBase58() || owner,
-              owner,
-            }),
-          );
+            ),
+            creator: metadataAccount.updateAuthority.toBase58() || owner,
+            owner,
+          });
 
-          setListingData(null);
+          setChainNft(hydrated);
+          if (needsChainHydration(backendNft)) {
+            setBackendNft(hydrated);
+          }
         } catch (chainError) {
           if (!cancelled && !backendNft) {
             setErrorMessage(
@@ -166,7 +194,6 @@ export default function NFTDetailPage({ params }: PageProps) {
           }
         } finally {
           if (!cancelled) {
-            setBackendNft(backendNft);
             setIsLoading(false);
           }
         }
@@ -185,7 +212,10 @@ export default function NFTDetailPage({ params }: PageProps) {
     };
   }, [mint]);
 
-  const nftData = backendNft ?? chainNft;
+  const nftData =
+    needsChainHydration(backendNft) && chainNft
+      ? chainNft
+      : (backendNft ?? chainNft);
 
   // We normally would have a getSales(mint) endpoint, mock/extract from /sales
   if (isLoading) return <NFTDetailLoading />;
@@ -210,9 +240,7 @@ export default function NFTDetailPage({ params }: PageProps) {
 
   const isOwner = publicKey?.toBase58() === nftData.owner;
   const isListed = !!listingData && listingData.active;
-  const displayImage =
-    nftData.image ||
-    "https://via.placeholder.com/800x800/1A1030/7C3AED?text=Purple%20Mango";
+  const displayImage = nftData.image || "/file.svg";
   const imageAlt = nftData.name || "NFT Item";
   const mintedDate = nftData.createdAt
     ? new Date(nftData.createdAt).toLocaleDateString()
@@ -224,11 +252,10 @@ export default function NFTDetailPage({ params }: PageProps) {
         {/* Left Column - Image */}
         <div className="flex flex-col gap-6">
           <div className="rounded-2xl overflow-hidden border border-border-color bg-surface w-full aspect-square relative shadow-[0_0_40px_rgba(124,58,237,0.1)]">
-            <Image
+            <img
               src={displayImage}
               alt={imageAlt}
-              fill
-              className="object-cover"
+              className="h-full w-full object-cover"
             />
           </div>
 
@@ -293,7 +320,10 @@ export default function NFTDetailPage({ params }: PageProps) {
                 </div>
 
                 {isOwner ? (
-                  <button className="w-full rounded-full bg-surface border border-border-color px-6 py-4 font-semibold text-white transition-colors hover:bg-white/5">
+                  <button
+                    onClick={() => setShowCancelModal(true)}
+                    className="w-full rounded-full bg-surface border border-border-color px-6 py-4 font-semibold text-white transition-colors hover:bg-white/5"
+                  >
                     Cancel Listing
                   </button>
                 ) : (
@@ -337,6 +367,20 @@ export default function NFTDetailPage({ params }: PageProps) {
         open={showListModal}
         onClose={() => setShowListModal(false)}
       />
+
+      {listingData && isOwner ? (
+        <CancelModal
+          mint={mint}
+          seller={listingData.seller}
+          open={showCancelModal}
+          onClose={() => setShowCancelModal(false)}
+          onCancel={() => {
+            setShowCancelModal(false);
+            // Refresh the page to show updated listing status
+            router.refresh();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

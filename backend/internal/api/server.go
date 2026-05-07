@@ -162,6 +162,34 @@ type storeMetadataRequest struct {
 	Metadata map[string]any `json:"metadata"`
 }
 
+// NFT metadata response
+type NFTMetadata struct {
+	Mint        string                 `json:"mint"`
+	Name        string                 `json:"name"`
+	Symbol      string                 `json:"symbol"`
+	Description string                 `json:"description"`
+	Image       string                 `json:"image"`
+	Creator     string                 `json:"creator"`
+	Owner       string                 `json:"owner"`
+	UtilityType string                 `json:"utilityType"`
+	Attributes  map[string]interface{} `json:"attributes"`
+	CreatedAt   string                 `json:"createdAt"`
+	UpdatedAt   string                 `json:"updatedAt"`
+}
+
+// ListingResponse wraps a listing with NFT metadata
+type ListingResponse struct {
+	ID        uint          `json:"id"`
+	Mint      string        `json:"mint"`
+	Seller    string        `json:"seller"`
+	Price     uint64        `json:"price"`
+	Signature string        `json:"signature"`
+	Active    bool          `json:"active"`
+	CreatedAt string        `json:"createdAt"`
+	UpdatedAt string        `json:"updatedAt"`
+	NFT       *NFTMetadata  `json:"nft"`
+}
+
 func (a *APIServer) generateImage(c *gin.Context) {
 	var req generateImageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -280,9 +308,15 @@ func (a *APIServer) getListings(c *gin.Context) {
 		return
 	}
 
+	// Enrich listings with NFT metadata
+	enrichedListings := make([]ListingResponse, len(listings))
+	for i, listing := range listings {
+		enrichedListings[i] = a.enrichListing(listing)
+	}
+
 	c.JSON(200, gin.H{
-		"listings": listings,
-		"count":    len(listings),
+		"listings": enrichedListings,
+		"count":    len(enrichedListings),
 	})
 }
 
@@ -301,7 +335,8 @@ func (a *APIServer) getListing(c *gin.Context) {
 		return
 	}
 
-	c.JSON(200, listing)
+	enrichedListing := a.enrichListing(*listing)
+	c.JSON(200, enrichedListing)
 }
 
 // GET /nfts/:mint - Current listing plus sales history for a mint
@@ -326,9 +361,15 @@ func (a *APIServer) getNFT(c *gin.Context) {
 		return
 	}
 
+	var enrichedListing *ListingResponse
+	if listing != nil {
+		e := a.enrichListing(*listing)
+		enrichedListing = &e
+	}
+
 	c.JSON(200, gin.H{
 		"mint":        mint,
-		"listing":     listing,
+		"listing":     enrichedListing,
 		"sales":       sales,
 		"sales_count": len(sales),
 		"is_listed":   listing != nil,
@@ -352,10 +393,16 @@ func (a *APIServer) getSellerListings(c *gin.Context) {
 		return
 	}
 
+	// Enrich listings with NFT metadata
+	enrichedListings := make([]ListingResponse, len(listings))
+	for i, listing := range listings {
+		enrichedListings[i] = a.enrichListing(listing)
+	}
+
 	c.JSON(200, gin.H{
 		"seller":   seller,
-		"listings": listings,
-		"count":    len(listings),
+		"listings": enrichedListings,
+		"count":    len(enrichedListings),
 	})
 }
 
@@ -434,6 +481,12 @@ func (a *APIServer) getPortfolio(c *gin.Context) {
 		return
 	}
 
+	// Enrich listings with NFT metadata
+	enrichedListings := make([]ListingResponse, len(listings))
+	for i, listing := range listings {
+		enrichedListings[i] = a.enrichListing(listing)
+	}
+
 	var totalPurchased uint64
 	for _, purchase := range purchases {
 		totalPurchased += purchase.Price
@@ -446,10 +499,10 @@ func (a *APIServer) getPortfolio(c *gin.Context) {
 
 	c.JSON(200, gin.H{
 		"wallet":                wallet,
-		"active_listings":       listings,
+		"active_listings":       enrichedListings,
 		"purchases":             purchases,
 		"sales":                 sales,
-		"active_listings_count": len(listings),
+		"active_listings_count": len(enrichedListings),
 		"purchases_count":       len(purchases),
 		"sales_count":           len(sales),
 		"total_purchased":       totalPurchased,
@@ -733,4 +786,36 @@ func xmlEscape(value string) string {
 		"'", "&apos;",
 	)
 	return replacer.Replace(value)
+}
+
+// enrichListing enhances a listing with NFT metadata
+func (a *APIServer) enrichListing(listing models.NFTListing) ListingResponse {
+	response := ListingResponse{
+		ID:        listing.ID,
+		Mint:      listing.Mint,
+		Seller:    listing.Seller,
+		Price:     listing.Price,
+		Signature: listing.Signature,
+		Active:    listing.Active,
+		CreatedAt: listing.CreatedAt.Format(time.RFC3339),
+		UpdatedAt: listing.UpdatedAt.Format(time.RFC3339),
+	}
+
+	// Create a basic NFT metadata response
+	// In the future, this can fetch from Metaplex on-chain or from a stored metadata table
+	response.NFT = &NFTMetadata{
+		Mint:        listing.Mint,
+		Name:        fmt.Sprintf("NFT %s", listing.Mint[:8]),
+		Symbol:      "NFT",
+		Description: "Unlisted NFT from Purple Mango Marketplace",
+		Image:       fmt.Sprintf("https://via.placeholder.com/800x800/1A1030/7C3AED?text=%s", listing.Mint[:6]),
+		Creator:     listing.Seller,
+		Owner:       listing.Seller,
+		UtilityType: "collectible",
+		Attributes:  map[string]interface{}{},
+		CreatedAt:   listing.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:   listing.UpdatedAt.Format(time.RFC3339),
+	}
+
+	return response
 }
