@@ -3,6 +3,7 @@ package models
 import (
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"gorm.io/driver/postgres"
@@ -48,6 +49,17 @@ func (db *Database) CreateListing(mint, seller string, price uint64, signature s
 		return nil // in-memory mode
 	}
 
+	// Use a transaction to avoid races against the unique partial index on (mint) WHERE active=true
+	tx := db.conn.Begin()
+
+	// Deactivate any existing active listing for this mint first
+	if err := tx.Model(&NFTListing{}).
+		Where("mint = ? AND active = ?", mint, true).
+		Updates(map[string]interface{}{"active": false}).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
+
 	listing := NFTListing{
 		Mint:      mint,
 		Seller:    seller,
@@ -58,10 +70,22 @@ func (db *Database) CreateListing(mint, seller string, price uint64, signature s
 		Active:    true,
 	}
 
-	// Upsert: if exists by mint, update; else create
-	return db.conn.Clauses(clause.OnConflict{
-		UpdateAll: true,
-	}).Create(&listing).Error
+	if err := tx.Create(&listing).Error; err != nil {
+		// Unique partial index on active listing for a mint may cause 23505
+		// (idx_mint_active) if concurrent processors race to insert. Treat
+		// that case as idempotent and return success so the indexer doesn't
+		// crash. For other errors, return as-is.
+		if err != nil && strings.Contains(err.Error(), "idx_mint_active") {
+			tx.Rollback()
+			log.Printf("CreateListing: unique active listing exists for mint %s, ignoring race", mint)
+			return nil
+		}
+
+		tx.Rollback()
+		return err
+	}
+
+	return tx.Commit().Error
 }
 
 // CompleteSale marks a listing as sold and creates a sale record
@@ -76,6 +100,14 @@ func (db *Database) CompleteSale(mint, buyer, seller string, price uint64, signa
 	if err := tx.Model(&NFTListing{}).
 		Where("mint = ? AND active = ?", mint, true).
 		Updates(map[string]interface{}{"active": false}).Error; err != nil {
+		// If a unique constraint race occurs during concurrent operations,
+		// swallow the specific idx_mint_active error to keep processing.
+		if err != nil && strings.Contains(err.Error(), "idx_mint_active") {
+			tx.Rollback()
+			log.Printf("CompleteSale: unique active listing race for mint %s, ignoring", mint)
+			return nil
+		}
+
 		tx.Rollback()
 		return err
 	}
@@ -105,9 +137,24 @@ func (db *Database) CancelListing(mint string, signature string, slot uint64) er
 		return nil // in-memory mode
 	}
 
-	return db.conn.Model(&NFTListing{}).
+	tx := db.conn.Begin()
+
+	res := tx.Model(&NFTListing{}).
 		Where("mint = ? AND active = ?", mint, true).
-		Updates(map[string]interface{}{"active": false}).Error
+		Updates(map[string]interface{}{"active": false})
+
+	if res.Error != nil {
+		tx.Rollback()
+		return res.Error
+	}
+
+	// If no rows were affected, treat as idempotent success
+	if res.RowsAffected == 0 {
+		tx.Commit()
+		return nil
+	}
+
+	return tx.Commit().Error
 }
 
 // LogEvent stores raw event data
@@ -123,7 +170,9 @@ func (db *Database) LogEvent(eventName, signature string, slot uint64, data JSON
 		Data:      data,
 	}
 
-	return db.conn.Create(&event).Error
+	// Ignore duplicate signature inserts — events may be observed twice
+	// and the signature has a unique constraint (idx_event_logs_signature).
+	return db.conn.Clauses(clause.OnConflict{DoNothing: true}).Create(&event).Error
 }
 
 // UpdateCheckpoint updates indexer progress

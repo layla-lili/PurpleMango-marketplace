@@ -108,11 +108,29 @@ export function CancelModal({
     } catch (err: unknown) {
       console.error(err);
       setStatus("error");
-      const errorMsg =
-        err instanceof Error
-          ? err.message
-          : "Failed to cancel listing transaction.";
-      setErrorMessage(errorMsg);
+
+      try {
+        const e = err as any;
+        if (e && typeof e.getLogs === "function") {
+          const logs = await e.getLogs();
+          console.error("cancel logs:", logs);
+          setErrorMessage(Array.isArray(logs) ? logs.join("\n") : String(logs));
+        } else if (e && e.logs) {
+          console.error("err.logs:", e.logs);
+          setErrorMessage(JSON.stringify(e.logs));
+        } else if (e instanceof Error) {
+          setErrorMessage(e.message);
+        } else if (typeof e === "string") {
+          setErrorMessage(e);
+        } else {
+          setErrorMessage("Failed to cancel listing transaction.");
+        }
+      } catch (inner) {
+        console.error("error while logging cancel error:", inner);
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to cancel listing.",
+        );
+      }
     }
   };
 

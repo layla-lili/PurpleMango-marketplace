@@ -1,8 +1,13 @@
+"use client";
+
 import { StatsBar } from "@/components/home/StatsBar";
 import { ActivityFeed } from "@/components/activity/ActivityFeed";
 import { FeaturedNFTs } from "@/components/home/FeaturedNFTs";
+import { useWallet } from "@solana/wallet-adapter-react";
+import Link from "next/link";
 
 export default function Home() {
+  const { connected, publicKey } = useWallet();
   return (
     <div className="container mx-auto px-4 py-16">
       {/* Hero Section */}
@@ -44,9 +49,38 @@ export default function Home() {
         <ActivityFeed />
       </div>
 
-      {/* Featured NFTs */}
-      <div className="mb-8">
-        <FeaturedNFTs />
+      {/* Trending + Your Stats */}
+      <div className="mb-12 grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2">
+          <h3 className="font-heading text-2xl font-bold text-white mb-4">
+            Trending
+          </h3>
+          <FeaturedNFTs />
+        </div>
+
+        <div className="lg:col-span-1">
+          <h3 className="font-heading text-2xl font-bold text-white mb-4">
+            Your Stats
+          </h3>
+          <div className="rounded-2xl border border-border-color bg-surface p-4 text-sm text-muted">
+            {connected && publicKey ? (
+              <div className="space-y-3">
+                <div>Connected wallet:</div>
+                <div className="font-mono text-white">
+                  {publicKey.toBase58()}
+                </div>
+                <Link
+                  href={`/portfolio/${publicKey.toBase58()}`}
+                  className="inline-block mt-3 rounded-full bg-primary px-4 py-2 text-sm font-medium text-white"
+                >
+                  View Portfolio
+                </Link>
+              </div>
+            ) : (
+              <div>Connect your wallet to see your portfolio stats.</div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

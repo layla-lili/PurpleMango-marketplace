@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { Listing, Sale, NFT } from "@/types";
 import { formatSol, truncateAddress } from "@/lib/utils";
 import { CancelModal } from "@/components/market/CancelModal";
+import { isHiddenMint } from "@/lib/hidden-mints";
 
 type PortfolioResponse = {
   stats?: {
@@ -220,11 +221,23 @@ export default function PortfolioPage() {
   const owned = useMemo(() => {
     const merged = new Map<string, NFT>();
 
-    (data?.nfts || []).forEach((nft) => merged.set(nft.mint, nft));
-    chainOwned.forEach((nft) => merged.set(nft.mint, nft));
+    (data?.nfts || [])
+      .filter((nft) => !isHiddenMint(nft.mint))
+      .forEach((nft) => merged.set(nft.mint, nft));
+    chainOwned
+      .filter((nft) => !isHiddenMint(nft.mint))
+      .forEach((nft) => merged.set(nft.mint, nft));
 
     return Array.from(merged.values());
   }, [chainOwned, data?.nfts]);
+
+  const filteredListed = listed.filter(
+    (listing) => !isHiddenMint(listing.mint),
+  );
+  const filteredPurchases = purchases.filter(
+    (sale) => !isHiddenMint(sale.mint),
+  );
+  const filteredSales = sales.filter((sale) => !isHiddenMint(sale.mint));
 
   if (!connected) {
     return (
@@ -260,12 +273,15 @@ export default function PortfolioPage() {
 
   const statCards = [
     { label: "Owned NFTs", value: data?.stats?.totalNFTs ?? owned.length },
-    { label: "Listed", value: data?.stats?.totalListed ?? listed.length },
+    {
+      label: "Listed",
+      value: data?.stats?.totalListed ?? filteredListed.length,
+    },
     {
       label: "Purchases",
-      value: data?.stats?.totalPurchases ?? purchases.length,
+      value: data?.stats?.totalPurchases ?? filteredPurchases.length,
     },
-    { label: "Sales", value: data?.stats?.totalSales ?? sales.length },
+    { label: "Sales", value: data?.stats?.totalSales ?? filteredSales.length },
   ];
 
   return (
@@ -324,10 +340,10 @@ export default function PortfolioPage() {
             Listed
           </h2>
           <div className="space-y-3">
-            {listed.length === 0 ? (
+            {filteredListed.length === 0 ? (
               <p className="text-muted">No active listings.</p>
             ) : (
-              listed.map((listing) => (
+              filteredListed.map((listing) => (
                 <div
                   key={listing.id}
                   className="rounded-2xl border border-border-color bg-background/20 p-4"
@@ -368,10 +384,10 @@ export default function PortfolioPage() {
             Purchases
           </h2>
           <div className="space-y-3">
-            {purchases.length === 0 ? (
+            {filteredPurchases.length === 0 ? (
               <p className="text-muted">No purchases yet.</p>
             ) : (
-              purchases.map((sale) => (
+              filteredPurchases.map((sale) => (
                 <Link
                   key={sale.id}
                   href={`/nft/${sale.mint}`}
@@ -401,10 +417,10 @@ export default function PortfolioPage() {
             Sales
           </h2>
           <div className="space-y-3">
-            {sales.length === 0 ? (
+            {filteredSales.length === 0 ? (
               <p className="text-muted">No sales yet.</p>
             ) : (
-              sales.map((sale) => (
+              filteredSales.map((sale) => (
                 <Link
                   key={sale.id}
                   href={`/nft/${sale.mint}`}
