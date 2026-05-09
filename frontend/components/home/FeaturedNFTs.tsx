@@ -14,7 +14,15 @@ const TOKEN_METADATA_PROGRAM_ID = new PublicKey(
   "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
 );
 
+const IPFS_GATEWAY =
+  process.env.NEXT_PUBLIC_IPFS_GATEWAY || "https://ipfs.io/ipfs";
+
 const trimNullChars = (value: string) => value.replace(/\0/g, "").trim();
+
+const resolveIpfsUri = (uri: string) =>
+  uri.startsWith("ipfs://")
+    ? `${IPFS_GATEWAY}/${uri.replace("ipfs://", "")}`
+    : uri;
 
 const isFallbackListing = (listing: Listing) => {
   const name = listing.nft?.name || "";
@@ -88,7 +96,9 @@ export function FeaturedNFTs() {
               metadataPda,
             );
 
-            const metadataUri = trimNullChars(metadataAccount.data.uri);
+            const metadataUri = resolveIpfsUri(
+              trimNullChars(metadataAccount.data.uri),
+            );
             let metadataJson: Record<string, unknown> = {};
 
             if (metadataUri) {
@@ -121,7 +131,7 @@ export function FeaturedNFTs() {
                       listing.nft?.description ||
                       "",
                   ) || "No description provided.",
-                image:
+                image: resolveIpfsUri(
                   String(
                     metadataJson.image ||
                       (
@@ -132,6 +142,7 @@ export function FeaturedNFTs() {
                       listing.nft?.image ||
                       "/file.svg",
                   ) || "/file.svg",
+                ),
                 creator:
                   metadataAccount.updateAuthority?.toBase58() ||
                   listing.nft?.creator ||

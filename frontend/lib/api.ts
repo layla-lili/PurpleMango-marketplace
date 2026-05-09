@@ -1,4 +1,6 @@
 export const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+const IPFS_GATEWAY =
+  process.env.NEXT_PUBLIC_IPFS_GATEWAY || "https://ipfs.io/ipfs";
 
 const getHeaders = () => ({
   "Content-Type": "application/json",
@@ -88,6 +90,9 @@ const toNumber = (value?: number | string) =>
 
 const toSafeImage = (image?: string) => {
   if (!image) return "/file.svg";
+  if (image.startsWith("ipfs://")) {
+    return `${IPFS_GATEWAY}/${image.replace("ipfs://", "")}`;
+  }
   return image.includes("via.placeholder.com") ? "/file.svg" : image;
 };
 

@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/ioutil"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +26,7 @@ type APIServer struct {
 	router        *gin.Engine
 	metadataMu    sync.RWMutex
 	metadataBlobs map[string][]byte
+	metadataDir   string
 }
 
 func NewAPIServer(db *models.Database) *APIServer {
@@ -49,6 +53,7 @@ func NewAPIServer(db *models.Database) *APIServer {
 		db:            db,
 		router:        router,
 		metadataBlobs: map[string][]byte{},
+		metadataDir:   metadataStoreDir(),
 	}
 
 	// Register routes
@@ -179,15 +184,15 @@ type NFTMetadata struct {
 
 // ListingResponse wraps a listing with NFT metadata
 type ListingResponse struct {
-	ID        uint          `json:"id"`
-	Mint      string        `json:"mint"`
-	Seller    string        `json:"seller"`
-	Price     uint64        `json:"price"`
-	Signature string        `json:"signature"`
-	Active    bool          `json:"active"`
-	CreatedAt string        `json:"createdAt"`
-	UpdatedAt string        `json:"updatedAt"`
-	NFT       *NFTMetadata  `json:"nft"`
+	ID        uint         `json:"id"`
+	Mint      string       `json:"mint"`
+	Seller    string       `json:"seller"`
+	Price     uint64       `json:"price"`
+	Signature string       `json:"signature"`
+	Active    bool         `json:"active"`
+	CreatedAt string       `json:"createdAt"`
+	UpdatedAt string       `json:"updatedAt"`
+	NFT       *NFTMetadata `json:"nft"`
 }
 
 func (a *APIServer) generateImage(c *gin.Context) {
@@ -253,6 +258,21 @@ func (a *APIServer) storeMetadata(c *gin.Context) {
 		return
 	}
 
+	provider := metadataStorageProvider()
+	ipfsAPI := strings.TrimSpace(os.Getenv("IPFS_API_URL"))
+	ipfsToken := strings.TrimSpace(os.Getenv("IPFS_API_TOKEN"))
+	pinataJWT := strings.TrimSpace(os.Getenv("PINATA_JWT"))
+
+	if provider == "ipfs" && ipfsAPI == "" {
+		c.JSON(400, gin.H{"error": "IPFS_API_URL is required when METADATA_STORAGE_PROVIDER=ipfs"})
+		return
+	}
+
+	if provider == "pinata" && pinataJWT == "" {
+		c.JSON(400, gin.H{"error": "PINATA_JWT is required when METADATA_STORAGE_PROVIDER=pinata"})
+		return
+	}
+
 	body, err := json.Marshal(req.Metadata)
 	if err != nil {
 		c.JSON(500, gin.H{"error": err.Error()})
@@ -260,14 +280,183 @@ func (a *APIServer) storeMetadata(c *gin.Context) {
 	}
 
 	id := fmt.Sprintf("meta-%d", time.Now().UnixNano())
+
+	if provider == "pinata" || (provider == "auto" && pinataJWT != "") {
+		uploadBody := body
+
+		var metadataForUpload map[string]any
+		if err := json.Unmarshal(body, &metadataForUpload); err == nil {
+			if imageValue, ok := metadataForUpload["image"].(string); ok && strings.TrimSpace(imageValue) != "" {
+				imageBytes, contentType, imageErr := fetchImageBytes(imageValue)
+				if imageErr == nil {
+					imageName := "image" + extensionForContentType(contentType)
+					imageCID, imageUploadErr := uploadToPinata(pinataJWT, imageName, imageBytes)
+					if imageUploadErr == nil {
+						metadataForUpload["image"] = "ipfs://" + imageCID
+					} else if provider == "pinata" {
+						c.JSON(502, gin.H{"error": fmt.Sprintf("pinata image upload failed: %v", imageUploadErr)})
+						return
+					}
+				} else if provider == "pinata" {
+					c.JSON(502, gin.H{"error": fmt.Sprintf("pinata image fetch failed: %v", imageErr)})
+					return
+				}
+			}
+
+			if encoded, marshalErr := json.Marshal(metadataForUpload); marshalErr == nil {
+				uploadBody = encoded
+			} else if provider == "pinata" {
+				c.JSON(500, gin.H{"error": marshalErr.Error()})
+				return
+			}
+		}
+
+		cid, uploadErr := uploadToPinata(pinataJWT, id+".json", uploadBody)
+		if uploadErr == nil {
+			c.JSON(200, gin.H{
+				"id":          id,
+				"uri":         "ipfs://" + cid,
+				"gateway_url": ipfsGatewayURLForCID(cid),
+				"storage":     "pinata",
+			})
+			return
+		}
+
+		if provider == "pinata" {
+			c.JSON(502, gin.H{"error": fmt.Sprintf("pinata upload failed: %v", uploadErr)})
+			return
+		}
+	}
+
+	if provider == "ipfs" || (provider == "auto" && ipfsAPI != "") {
+		uploadBody := body
+
+		var metadataForUpload map[string]any
+		if err := json.Unmarshal(body, &metadataForUpload); err == nil {
+			if imageValue, ok := metadataForUpload["image"].(string); ok && strings.TrimSpace(imageValue) != "" {
+				imageBytes, contentType, imageErr := fetchImageBytes(imageValue)
+				if imageErr == nil {
+					imageName := "image" + extensionForContentType(contentType)
+					imageCID, imageUploadErr := uploadToIPFSAPI(ipfsAPI, ipfsToken, imageName, imageBytes)
+					if imageUploadErr == nil {
+						metadataForUpload["image"] = "ipfs://" + imageCID
+					} else if provider == "ipfs" {
+						c.JSON(502, gin.H{"error": fmt.Sprintf("ipfs image upload failed: %v", imageUploadErr)})
+						return
+					}
+				} else if provider == "ipfs" {
+					c.JSON(502, gin.H{"error": fmt.Sprintf("ipfs image fetch failed: %v", imageErr)})
+					return
+				}
+			}
+
+			if encoded, marshalErr := json.Marshal(metadataForUpload); marshalErr == nil {
+				uploadBody = encoded
+			} else if provider == "ipfs" {
+				c.JSON(500, gin.H{"error": marshalErr.Error()})
+				return
+			}
+		}
+
+		cid, uploadErr := uploadToIPFSAPI(ipfsAPI, ipfsToken, id+".json", uploadBody)
+		if uploadErr == nil {
+			c.JSON(200, gin.H{
+				"id":          id,
+				"uri":         "ipfs://" + cid,
+				"gateway_url": ipfsGatewayURLForCID(cid),
+				"storage":     "ipfs",
+			})
+			return
+		}
+
+		if provider == "ipfs" {
+			c.JSON(502, gin.H{"error": fmt.Sprintf("ipfs upload failed: %v", uploadErr)})
+			return
+		}
+	}
+
+	if err := os.MkdirAll(a.metadataDir, 0o755); err != nil {
+		c.JSON(500, gin.H{"error": err.Error()})
+		return
+	}
+
 	a.metadataMu.Lock()
 	a.metadataBlobs[id] = body
 	a.metadataMu.Unlock()
 
+	if err := os.WriteFile(a.metadataFilePath(id), body, 0o644); err != nil {
+		c.JSON(500, gin.H{"error": err.Error()})
+		return
+	}
+
 	c.JSON(200, gin.H{
-		"id":  id,
-		"uri": fmt.Sprintf("http://localhost:8080/ai/metadata/%s", id),
+		"id":      id,
+		"uri":     fmt.Sprintf("http://localhost:8080/ai/metadata/%s", id),
+		"storage": "local",
 	})
+}
+
+func uploadToPinata(jwt, filename string, data []byte) (string, error) {
+	if strings.TrimSpace(jwt) == "" {
+		return "", fmt.Errorf("empty pinata jwt")
+	}
+
+	endpoint := strings.TrimSpace(os.Getenv("PINATA_API_URL"))
+	if endpoint == "" {
+		endpoint = "https://api.pinata.cloud/pinning/pinFileToIPFS"
+	}
+
+	var b bytes.Buffer
+	w := multipart.NewWriter(&b)
+	fw, err := w.CreateFormFile("file", filename)
+	if err != nil {
+		return "", err
+	}
+	if _, err := fw.Write(data); err != nil {
+		return "", err
+	}
+	if err := w.Close(); err != nil {
+		return "", err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, endpoint, &b)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+jwt)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("pinata upload failed: %d %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	var parsed struct {
+		IpfsHash string `json:"IpfsHash"`
+		Hash     string `json:"Hash"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return "", err
+	}
+	if parsed.IpfsHash != "" {
+		return parsed.IpfsHash, nil
+	}
+	if parsed.Hash != "" {
+		return parsed.Hash, nil
+	}
+
+	return "", fmt.Errorf("pinata upload response missing cid")
 }
 
 func (a *APIServer) getStoredMetadata(c *gin.Context) {
@@ -276,11 +465,21 @@ func (a *APIServer) getStoredMetadata(c *gin.Context) {
 	body, ok := a.metadataBlobs[id]
 	a.metadataMu.RUnlock()
 	if !ok {
+		if fileBody, err := os.ReadFile(a.metadataFilePath(id)); err == nil {
+			a.metadataMu.Lock()
+			a.metadataBlobs[id] = fileBody
+			a.metadataMu.Unlock()
+			body = fileBody
+			ok = true
+		}
+	}
+	if !ok {
 		c.JSON(404, gin.H{"error": "metadata not found"})
 		return
 	}
 
 	c.Data(200, "application/json", body)
+
 }
 
 // GET /stats - Marketplace statistics
@@ -665,6 +864,160 @@ func fetchGeneratedImage(prompt string) (string, error) {
 	return fmt.Sprintf("data:%s;base64,%s", contentType, base64.StdEncoding.EncodeToString(body)), nil
 }
 
+// fetchImageBytes handles data: URLs and remote HTTP(S) URLs, returning the bytes and content-type.
+func fetchImageBytes(uri string) ([]byte, string, error) {
+	if strings.HasPrefix(uri, "data:") {
+		// data:[<mediatype>][;base64],<data>
+		parts := strings.SplitN(uri, ",", 2)
+		if len(parts) != 2 {
+			return nil, "", fmt.Errorf("invalid data URI")
+		}
+		meta := parts[0]
+		data := parts[1]
+		contentType := "image/png"
+		if idx := strings.Index(meta, ";"); idx >= 0 {
+			contentType = meta[5:idx]
+		} else if strings.HasPrefix(meta, "data:") {
+			contentType = strings.TrimPrefix(meta, "data:")
+		}
+		decoded, err := base64.StdEncoding.DecodeString(data)
+		if err != nil {
+			return nil, "", err
+		}
+		return decoded, contentType, nil
+	}
+
+	// Remote URL
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Get(uri)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, "", fmt.Errorf("failed to fetch image: status %d", resp.StatusCode)
+	}
+	b, err := ioutil.ReadAll(resp.Body)
+	if err != nil {
+		return nil, "", err
+	}
+	return b, resp.Header.Get("Content-Type"), nil
+}
+
+// uploadToWeb3Storage uploads a single file (bytes) to web3.storage and returns the root CID.
+func uploadToWeb3Storage(token, filename string, data []byte) (string, error) {
+	var b bytes.Buffer
+	w := multipart.NewWriter(&b)
+	fw, err := w.CreateFormFile("file", filename)
+	if err != nil {
+		return "", err
+	}
+	if _, err := fw.Write(data); err != nil {
+		return "", err
+	}
+	w.Close()
+
+	req, err := http.NewRequest("POST", "https://api.web3.storage/upload", &b)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := ioutil.ReadAll(resp.Body)
+		return "", fmt.Errorf("web3.storage upload failed: %d %s", resp.StatusCode, string(body))
+	}
+	var parsed struct {
+		Cid string `json:"cid"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return "", err
+	}
+	return parsed.Cid, nil
+}
+
+// uploadToIPFSAPI uploads bytes through an IPFS HTTP API endpoint (e.g. Kubo /api/v0/add)
+// and returns the resulting CID.
+func uploadToIPFSAPI(apiURL, token, filename string, data []byte) (string, error) {
+	if strings.TrimSpace(apiURL) == "" {
+		return "", fmt.Errorf("empty IPFS api url")
+	}
+
+	endpoint := strings.TrimRight(apiURL, "/")
+	if !strings.Contains(endpoint, "/api/v0/add") {
+		endpoint += "/api/v0/add?pin=true"
+	}
+
+	var b bytes.Buffer
+	w := multipart.NewWriter(&b)
+	fw, err := w.CreateFormFile("file", filename)
+	if err != nil {
+		return "", err
+	}
+	if _, err := fw.Write(data); err != nil {
+		return "", err
+	}
+	if err := w.Close(); err != nil {
+		return "", err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, endpoint, &b)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(token) != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	req.Header.Set("Content-Type", w.FormDataContentType())
+
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("ipfs upload failed: %d %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	type ipfsAddResponse struct {
+		Hash string `json:"Hash"`
+		Cid  string `json:"cid"`
+	}
+
+	lines := strings.Split(string(body), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line == "" {
+			continue
+		}
+		var parsed ipfsAddResponse
+		if err := json.Unmarshal([]byte(line), &parsed); err == nil {
+			if parsed.Hash != "" {
+				return parsed.Hash, nil
+			}
+			if parsed.Cid != "" {
+				return parsed.Cid, nil
+			}
+		}
+	}
+
+	return "", fmt.Errorf("ipfs upload response missing cid/hash")
+}
+
 func imageGenerationTemplate() string {
 	template := strings.TrimSpace(os.Getenv("IMAGE_GENERATION_URL_TEMPLATE"))
 	if template != "" {
@@ -818,4 +1171,52 @@ func (a *APIServer) enrichListing(listing models.NFTListing) ListingResponse {
 	}
 
 	return response
+}
+
+func metadataStoreDir() string {
+	if dir := strings.TrimSpace(os.Getenv("METADATA_STORAGE_DIR")); dir != "" {
+		return dir
+	}
+	return filepath.Join(".", "data", "metadata")
+}
+
+func metadataStorageProvider() string {
+	provider := strings.ToLower(strings.TrimSpace(os.Getenv("METADATA_STORAGE_PROVIDER")))
+	switch provider {
+	case "", "auto", "local", "ipfs", "pinata":
+		if provider == "" {
+			return "auto"
+		}
+		return provider
+	default:
+		return "auto"
+	}
+}
+
+func ipfsGatewayURLForCID(cid string) string {
+	base := strings.TrimSpace(os.Getenv("IPFS_GATEWAY_BASE_URL"))
+	if base == "" {
+		base = "https://ipfs.io/ipfs"
+	}
+	return strings.TrimRight(base, "/") + "/" + cid
+}
+
+func extensionForContentType(contentType string) string {
+	ct := strings.ToLower(strings.TrimSpace(contentType))
+	switch {
+	case strings.Contains(ct, "image/jpeg"):
+		return ".jpg"
+	case strings.Contains(ct, "image/webp"):
+		return ".webp"
+	case strings.Contains(ct, "image/gif"):
+		return ".gif"
+	case strings.Contains(ct, "image/svg"):
+		return ".svg"
+	default:
+		return ".png"
+	}
+}
+
+func (a *APIServer) metadataFilePath(id string) string {
+	return filepath.Join(a.metadataDir, id+".json")
 }

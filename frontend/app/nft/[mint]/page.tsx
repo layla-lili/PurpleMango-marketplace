@@ -22,7 +22,15 @@ const TOKEN_METADATA_PROGRAM_ID = new PublicKey(
   "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
 );
 
+const IPFS_GATEWAY =
+  process.env.NEXT_PUBLIC_IPFS_GATEWAY || "https://ipfs.io/ipfs";
+
 const trimNullChars = (value: string) => value.replace(/\0/g, "").trim();
+
+const resolveIpfsUri = (uri: string) =>
+  uri.startsWith("ipfs://")
+    ? `${IPFS_GATEWAY}/${uri.replace("ipfs://", "")}`
+    : uri;
 
 const isNetworkError = (error: unknown) =>
   error instanceof Error && /Failed to fetch|NetworkError/i.test(error.message);
@@ -90,6 +98,7 @@ export default function NFTDetailPage({ params }: PageProps) {
   const [showBuyModal, setShowBuyModal] = useState(false);
   const [showListModal, setShowListModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -145,7 +154,9 @@ export default function NFTDetailPage({ params }: PageProps) {
             metadataPda,
           );
 
-          const metadataUri = trimNullChars(metadataAccount.data.uri);
+          const metadataUri = resolveIpfsUri(
+            trimNullChars(metadataAccount.data.uri),
+          );
           const metadataJson = await fetch(metadataUri).then((res) =>
             res.json(),
           );
@@ -171,10 +182,12 @@ export default function NFTDetailPage({ params }: PageProps) {
             description:
               String(metadataJson?.description || metadataJson?.name || "") ||
               "",
-            image: String(
-              metadataJson?.image ||
-                metadataJson?.properties?.files?.[0]?.uri ||
-                "",
+            image: resolveIpfsUri(
+              String(
+                metadataJson?.image ||
+                  metadataJson?.properties?.files?.[0]?.uri ||
+                  "",
+              ),
             ),
             creator: metadataAccount.updateAuthority.toBase58() || owner,
             owner,
@@ -366,6 +379,14 @@ export default function NFTDetailPage({ params }: PageProps) {
         mint={mint}
         open={showListModal}
         onClose={() => setShowListModal(false)}
+        onSuccess={() => {
+          setShowListModal(false);
+          setIsRefreshing(true);
+          // Redirect to explore after 1.5 seconds (matching modal auto-close timing)
+          setTimeout(() => {
+            router.push("/explore");
+          }, 1500);
+        }}
       />
 
       {listingData && isOwner ? (
@@ -376,8 +397,11 @@ export default function NFTDetailPage({ params }: PageProps) {
           onClose={() => setShowCancelModal(false)}
           onCancel={() => {
             setShowCancelModal(false);
+            setIsRefreshing(true);
             // Refresh the page to show updated listing status
-            router.refresh();
+            setTimeout(() => {
+              router.refresh();
+            }, 1500);
           }}
         />
       ) : null}

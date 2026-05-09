@@ -12,9 +12,16 @@ type ListModalProps = {
   open: boolean;
   onClose: () => void;
   onCreate?: (priceLamports: bigint, signature: string) => void;
+  onSuccess?: (signature: string) => void;
 };
 
-export function ListModal({ mint, open, onClose, onCreate }: ListModalProps) {
+export function ListModal({
+  mint,
+  open,
+  onClose,
+  onCreate,
+  onSuccess,
+}: ListModalProps) {
   const { connected, publicKey, signTransaction } = useWallet();
   const { connection } = useConnection();
   const [price, setPrice] = useState("1.00");
@@ -88,6 +95,7 @@ export function ListModal({ mint, open, onClose, onCreate }: ListModalProps) {
       );
 
       onCreate?.(priceLamports, sig);
+      onSuccess?.(sig);
       setStatus("success");
       // Auto-close modal after 1.5 seconds on success
       setTimeout(() => {

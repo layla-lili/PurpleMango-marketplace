@@ -4,6 +4,14 @@ import { UtilityBadge } from "./UtilityBadge";
 import { formatSol } from "@/lib/utils";
 import { Listing } from "@/types";
 
+const IPFS_GATEWAY =
+  process.env.NEXT_PUBLIC_IPFS_GATEWAY || "https://ipfs.io/ipfs";
+
+const resolveIpfsUri = (uri: string) =>
+  uri.startsWith("ipfs://")
+    ? `${IPFS_GATEWAY}/${uri.replace("ipfs://", "")}`
+    : uri;
+
 interface NFTCardProps {
   listing: Listing;
   onBuy?: (listing: Listing) => void;
@@ -14,7 +22,7 @@ export function NFTCard({ listing, onBuy }: NFTCardProps) {
 
   // Fallback defaults if NFT data hasn't fully hydrated yet
   const name = nft?.name || `Token ${mint.slice(0, 8)}...`;
-  const image = nft?.image || "/file.svg";
+  const image = nft?.image ? resolveIpfsUri(nft.image) : "/file.svg";
   const utilityType = nft?.utilityType || "collectible";
 
   return (
