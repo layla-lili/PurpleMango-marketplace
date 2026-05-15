@@ -24,7 +24,7 @@ type BuyModalProps = {
 function formatUnknownError(err: unknown): string {
   if (err instanceof Error) {
     const errorStr = err.message.toLowerCase();
-    
+
     // Check for insufficient SOL specifically
     if (
       errorStr.includes("insufficient lamports") ||
@@ -33,7 +33,7 @@ function formatUnknownError(err: unknown): string {
     ) {
       return "Insufficient SOL. Your wallet does not have enough SOL to complete this purchase including network fees.";
     }
-    
+
     const maybeLogs = (err as { logs?: string[] }).logs;
     if (Array.isArray(maybeLogs) && maybeLogs.length > 0) {
       const logsStr = maybeLogs.join(" | ").toLowerCase();
@@ -62,7 +62,7 @@ function formatUnknownError(err: unknown): string {
       anyErr.message ||
       anyErr.name ||
       "Failed to submit buy transaction.";
-    
+
     const messageStr = message.toLowerCase();
     if (
       messageStr.includes("insufficient lamports") ||
@@ -100,7 +100,7 @@ function checkInsufficientSOLError(err: unknown): boolean {
     str.includes("insufficient lamports") ||
     str.includes("insufficient funds") ||
     str.includes("insufficient balance") ||
-    str.includes("lamports") && str.includes("required")
+    (str.includes("lamports") && str.includes("required"))
   );
 }
 
@@ -247,7 +247,7 @@ export function BuyModal({ listing, open, onClose }: BuyModalProps) {
       }
 
       setStatus("error");
-      
+
       // Check if it's a wallet send error with insufficient SOL
       if (checkInsufficientSOLError(err)) {
         setErrorMessage(

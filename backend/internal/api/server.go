@@ -575,14 +575,14 @@ func (a *APIServer) registerMint(c *gin.Context) {
 	}
 
 	c.JSON(200, gin.H{
-		"ok":             true,
-		"mintAddress":    record.MintAddress,
-		"metadataUri":    record.MetadataURI,
-		"metadataCid":    record.MetadataCID,
-		"imageUri":       record.ImageURI,
-		"imageCid":       record.ImageCID,
-		"status":         record.Status,
-		"recoverability": "durable-off-chain",
+		"ok":               true,
+		"mintAddress":      record.MintAddress,
+		"metadataUri":      record.MetadataURI,
+		"metadataCid":      record.MetadataCID,
+		"imageUri":         record.ImageURI,
+		"imageCid":         record.ImageCID,
+		"status":           record.Status,
+		"recoverability":   "durable-off-chain",
 		"metadataResolved": record.MetadataURI != "",
 		"message":          "NFT registered successfully.",
 	})
