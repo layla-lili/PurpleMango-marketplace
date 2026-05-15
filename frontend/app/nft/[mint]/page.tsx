@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
@@ -112,6 +112,35 @@ export default function NFTDetailPage({ params }: PageProps) {
   const [showListModal, setShowListModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (transitionTimerRef.current) {
+        clearTimeout(transitionTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleExploreRedirect = () => {
+    if (transitionTimerRef.current) {
+      clearTimeout(transitionTimerRef.current);
+    }
+    transitionTimerRef.current = setTimeout(() => {
+      router.replace("/explore");
+      transitionTimerRef.current = null;
+    }, 1500);
+  };
+
+  const scheduleDetailRefresh = () => {
+    if (transitionTimerRef.current) {
+      clearTimeout(transitionTimerRef.current);
+    }
+    transitionTimerRef.current = setTimeout(() => {
+      router.refresh();
+      transitionTimerRef.current = null;
+    }, 1500);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -482,9 +511,7 @@ export default function NFTDetailPage({ params }: PageProps) {
           setShowListModal(false);
           setIsRefreshing(true);
           // Redirect to explore after 1.5 seconds (matching modal auto-close timing)
-          setTimeout(() => {
-            router.push("/explore");
-          }, 1500);
+          scheduleExploreRedirect();
         }}
       />
 
@@ -498,9 +525,7 @@ export default function NFTDetailPage({ params }: PageProps) {
             setShowCancelModal(false);
             setIsRefreshing(true);
             // Refresh the page to show updated listing status
-            setTimeout(() => {
-              router.refresh();
-            }, 1500);
+            scheduleDetailRefresh();
           }}
         />
       ) : null}

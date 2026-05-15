@@ -234,7 +234,7 @@ export function BuyModal({ listing, open, onClose }: BuyModalProps) {
       setStatus("success");
       try {
         onClose();
-        router.push(`/nft/${listing.mint}`);
+        router.replace("/explore");
       } catch (e) {
         // ignore navigation errors
       }

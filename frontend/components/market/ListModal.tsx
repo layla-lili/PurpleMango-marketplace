@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 import { Modal } from "@/components/ui/Modal";
 import { solToLamports, lamportsToSol } from "@/lib/utils";
@@ -25,6 +25,7 @@ export function ListModal({
 }: ListModalProps) {
   const { connected, publicKey, signTransaction } = useWallet();
   const { connection } = useConnection();
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [price, setPrice] = useState("1.00");
   const [status, setStatus] = useState<
     | "idle"
@@ -99,13 +100,17 @@ export function ListModal({
       onSuccess?.(sig);
       setStatus("success");
       // Auto-close modal after 1.5 seconds on success
-      setTimeout(() => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+      closeTimerRef.current = setTimeout(() => {
         onClose();
         // Reset state for next listing
         setStatus("idle");
         setPrice("1.00");
         setErrorMessage(null);
         setSignature(null);
+        closeTimerRef.current = null;
       }, 1500);
     } catch (err: unknown) {
       if (isWalletUserRejection(err)) {
@@ -129,6 +134,14 @@ export function ListModal({
       }
     }
   };
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   const statusText =
     status === "building"

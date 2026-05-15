@@ -11,6 +11,10 @@ import { isWalletUserRejection } from "@/lib/wallet-errors";
 
 export const Providers: FC<{ children: ReactNode }> = ({ children }) => {
   const endpoint = useMemo(() => SOLANA_RPC_URL, []);
+  const isFirefox = useMemo(() => {
+    if (typeof navigator === "undefined") return false;
+    return /firefox/i.test(navigator.userAgent);
+  }, []);
 
   const [wallets, setWallets] = useState<WalletAdapter[]>([]);
 
@@ -38,7 +42,7 @@ export const Providers: FC<{ children: ReactNode }> = ({ children }) => {
     <ConnectionProvider endpoint={endpoint}>
       <WalletProvider
         wallets={wallets}
-        autoConnect
+        autoConnect={!isFirefox}
         onError={(error) => {
           // Reject/cancel is an expected user action and should not surface as a panic.
           if (isWalletUserRejection(error)) {

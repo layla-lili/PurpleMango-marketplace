@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 import { Modal } from "@/components/ui/Modal";
 import { PublicKey } from "@solana/web3.js";
@@ -24,6 +24,7 @@ export function CancelModal({
 }: CancelModalProps) {
   const { connected, publicKey, signTransaction } = useWallet();
   const { connection } = useConnection();
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [status, setStatus] = useState<
     | "idle"
     | "building"
@@ -99,12 +100,16 @@ export function CancelModal({
       setStatus("success");
 
       // Auto-close modal after 1.5 seconds on success
-      setTimeout(() => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+      closeTimerRef.current = setTimeout(() => {
         onClose();
         // Reset state for next operation
         setStatus("idle");
         setErrorMessage(null);
         setSignature(null);
+        closeTimerRef.current = null;
       }, 1500);
     } catch (err: unknown) {
       if (isWalletUserRejection(err)) {
@@ -136,6 +141,14 @@ export function CancelModal({
       }
     }
   };
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   const statusText =
     status === "building"
