@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { solToLamports, lamportsToSol } from "@/lib/utils";
 import { PublicKey } from "@solana/web3.js";
 import { buildListTransaction } from "@/lib/market";
+import { isWalletUserRejection } from "@/lib/wallet-errors";
 
 type ListModalProps = {
   mint: string;
@@ -107,7 +108,12 @@ export function ListModal({
         setSignature(null);
       }, 1500);
     } catch (err: unknown) {
-      console.error(err);
+      if (isWalletUserRejection(err)) {
+        setStatus("idle");
+        setErrorMessage(null);
+        return;
+      }
+
       setStatus("error");
       const errorMsg =
         err instanceof Error

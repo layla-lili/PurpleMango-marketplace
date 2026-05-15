@@ -8,6 +8,7 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { TokenStandard } from "@metaplex-foundation/mpl-token-metadata";
 import { api } from "@/lib/api";
 import { SOLANA_RPC_URL } from "@/lib/solana";
+import { isWalletUserRejection } from "@/lib/wallet-errors";
 
 type AIHealth = {
   available: boolean;
@@ -240,7 +241,11 @@ export default function AIWeightedMintPage() {
         router.push(`/nft/${mintAddress}`);
       }, 1400);
     } catch (err: unknown) {
-      console.error("mint error (raw):", err);
+      if (isWalletUserRejection(err)) {
+        setError("Transaction cancelled in wallet.");
+        return;
+      }
+
       try {
         console.log("connection rpc endpoint:", SOLANA_RPC_URL);
 

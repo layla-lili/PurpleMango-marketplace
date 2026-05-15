@@ -299,12 +299,21 @@ export const api = {
   },
 
   submitNFT: async (body: JsonBody) => {
-    const res = await fetch(`${API}/nfts/submit`, {
+    const res = await fetch(`${API}/ai/register-mint`, {
       method: "POST",
       headers: getHeaders(),
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error("Failed to submit NFT");
+    if (!res.ok) {
+      let message = "Failed to submit NFT";
+      try {
+        const data = await res.json();
+        message = data?.error || data?.message || message;
+      } catch {
+        // Ignore non-JSON error bodies.
+      }
+      throw new Error(message);
+    }
     return res.json();
   },
 

@@ -7,6 +7,7 @@ import {
 } from "@solana/wallet-adapter-react";
 import { WalletAdapter } from "@solana/wallet-adapter-base";
 import { SOLANA_RPC_URL } from "@/lib/solana";
+import { isWalletUserRejection } from "@/lib/wallet-errors";
 
 export const Providers: FC<{ children: ReactNode }> = ({ children }) => {
   const endpoint = useMemo(() => SOLANA_RPC_URL, []);
@@ -35,7 +36,17 @@ export const Providers: FC<{ children: ReactNode }> = ({ children }) => {
 
   return (
     <ConnectionProvider endpoint={endpoint}>
-      <WalletProvider wallets={wallets} autoConnect>
+      <WalletProvider
+        wallets={wallets}
+        autoConnect
+        onError={(error) => {
+          // Reject/cancel is an expected user action and should not surface as a panic.
+          if (isWalletUserRejection(error)) {
+            return;
+          }
+          console.error("Wallet error:", error);
+        }}
+      >
         {children}
       </WalletProvider>
     </ConnectionProvider>

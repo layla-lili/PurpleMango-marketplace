@@ -5,6 +5,7 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { Metaplex, walletAdapterIdentity } from "@metaplex-foundation/js";
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
+import { isWalletUserRejection } from "@/lib/wallet-errors";
 
 export default function ManualMintPage() {
   const { connection } = useConnection();
@@ -68,7 +69,11 @@ export default function ManualMintPage() {
         setError("Mint succeeded but could not determine mint address.");
       }
     } catch (err: any) {
-      console.error(err);
+      if (isWalletUserRejection(err)) {
+        setError("Transaction cancelled in wallet.");
+        return;
+      }
+
       setError(err?.message || String(err));
     } finally {
       setLoading(false);

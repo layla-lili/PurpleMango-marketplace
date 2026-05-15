@@ -522,13 +522,39 @@ func (a *APIServer) registerMint(c *gin.Context) {
 	req.MintTx = strings.TrimSpace(req.MintTx)
 	req.Status = strings.TrimSpace(req.Status)
 
-	if req.MintAddress == "" || req.MetadataURI == "" {
-		c.JSON(400, gin.H{"error": "mintAddress and metadataUri are required"})
+	if req.MintAddress == "" {
+		c.JSON(400, gin.H{"error": "mintAddress is required"})
 		return
 	}
 
 	if req.Status == "" {
 		req.Status = "minted"
+	}
+
+	if req.MetadataURI == "" || req.ImageURI == "" {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+		defer cancel()
+
+		if metadata, err := a.getMetaplexMetadata(ctx, req.MintAddress); err == nil && metadata != nil {
+			if req.MetadataURI == "" {
+				req.MetadataURI = strings.TrimSpace(metadata.Data.URI)
+			}
+
+			if req.ImageURI == "" && req.MetadataURI != "" {
+				if offChainMeta, err := a.fetchOffChainMetadata(req.MetadataURI); err == nil && offChainMeta != nil {
+					req.ImageURI = strings.TrimSpace(offChainMeta.Image)
+					if req.ImageURI == "" && len(offChainMeta.Properties) > 0 {
+						if files, ok := offChainMeta.Properties["files"].([]interface{}); ok && len(files) > 0 {
+							if file, ok := files[0].(map[string]interface{}); ok {
+								if uri, ok := file["uri"].(string); ok {
+									req.ImageURI = strings.TrimSpace(uri)
+								}
+							}
+						}
+					}
+				}
+			}
+		}
 	}
 
 	record := models.MintRegistry{
@@ -557,6 +583,8 @@ func (a *APIServer) registerMint(c *gin.Context) {
 		"imageCid":       record.ImageCID,
 		"status":         record.Status,
 		"recoverability": "durable-off-chain",
+		"metadataResolved": record.MetadataURI != "",
+		"message":          "NFT registered successfully.",
 	})
 }
 

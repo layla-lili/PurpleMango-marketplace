@@ -2,6 +2,7 @@
 
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useEffect, useMemo, useState } from "react";
+import { isWalletUserRejection } from "@/lib/wallet-errors";
 
 export function ConnectWalletButton({ className }: { className?: string }) {
   const { publicKey, connected, connect, disconnect, select, wallets } =
@@ -46,7 +47,11 @@ export function ConnectWalletButton({ className }: { className?: string }) {
   // Connect after wallet is selected
   useEffect(() => {
     if (selectedWalletName && !connected) {
-      connect().catch((err) => console.error("Connect error:", err));
+      connect().catch((err) => {
+        if (!isWalletUserRejection(err)) {
+          console.error("Connect error:", err);
+        }
+      });
       setSelectedWalletName(null);
     }
   }, [selectedWalletName, connected, connect]);

@@ -13,6 +13,7 @@ import {
   deriveMarketplacePDA,
   getMarketplaceTreasury,
 } from "@/lib/market";
+import { isWalletUserRejection } from "@/lib/wallet-errors";
 
 type BuyModalProps = {
   listing: Listing;
@@ -22,8 +23,26 @@ type BuyModalProps = {
 
 function formatUnknownError(err: unknown): string {
   if (err instanceof Error) {
+    const errorStr = err.message.toLowerCase();
+    
+    // Check for insufficient SOL specifically
+    if (
+      errorStr.includes("insufficient lamports") ||
+      errorStr.includes("insufficient funds") ||
+      errorStr.includes("insufficient balance")
+    ) {
+      return "Insufficient SOL. Your wallet does not have enough SOL to complete this purchase including network fees.";
+    }
+    
     const maybeLogs = (err as { logs?: string[] }).logs;
     if (Array.isArray(maybeLogs) && maybeLogs.length > 0) {
+      const logsStr = maybeLogs.join(" | ").toLowerCase();
+      if (
+        logsStr.includes("insufficient lamports") ||
+        logsStr.includes("insufficient funds")
+      ) {
+        return "Insufficient SOL. Your wallet does not have enough SOL to complete this purchase including network fees.";
+      }
       return `${err.message} | Logs: ${maybeLogs.join(" | ")}`;
     }
     return err.message;
@@ -43,9 +62,25 @@ function formatUnknownError(err: unknown): string {
       anyErr.message ||
       anyErr.name ||
       "Failed to submit buy transaction.";
+    
+    const messageStr = message.toLowerCase();
+    if (
+      messageStr.includes("insufficient lamports") ||
+      messageStr.includes("insufficient funds") ||
+      messageStr.includes("insufficient balance")
+    ) {
+      return "Insufficient SOL. Your wallet does not have enough SOL to complete this purchase including network fees.";
+    }
 
     const logs = anyErr.logs || anyErr.error?.logs;
     if (Array.isArray(logs) && logs.length > 0) {
+      const logsStr = logs.join(" | ").toLowerCase();
+      if (
+        logsStr.includes("insufficient lamports") ||
+        logsStr.includes("insufficient funds")
+      ) {
+        return "Insufficient SOL. Your wallet does not have enough SOL to complete this purchase including network fees.";
+      }
       return `${message} | Logs: ${logs.join(" | ")}`;
     }
 
@@ -57,6 +92,16 @@ function formatUnknownError(err: unknown): string {
   }
 
   return "Failed to submit buy transaction.";
+}
+
+function checkInsufficientSOLError(err: unknown): boolean {
+  const str = JSON.stringify(err).toLowerCase();
+  return (
+    str.includes("insufficient lamports") ||
+    str.includes("insufficient funds") ||
+    str.includes("insufficient balance") ||
+    str.includes("lamports") && str.includes("required")
+  );
 }
 
 export function BuyModal({ listing, open, onClose }: BuyModalProps) {
@@ -100,6 +145,16 @@ export function BuyModal({ listing, open, onClose }: BuyModalProps) {
       if (publicKey.toBase58() === listing.seller) {
         throw new Error(
           "You cannot buy your own NFT. Cancel the listing instead if you want to remove it from sale.",
+        );
+      }
+
+      // Check wallet balance
+      const balance = await connection.getBalance(publicKey);
+      if (balance < fees.total) {
+        const needed = lamportsToSol(fees.total);
+        const have = lamportsToSol(balance);
+        throw new Error(
+          `Insufficient SOL. You need ${needed.toFixed(2)} SOL but only have ${have.toFixed(2)} SOL.`,
         );
       }
 
@@ -184,9 +239,23 @@ export function BuyModal({ listing, open, onClose }: BuyModalProps) {
         // ignore navigation errors
       }
     } catch (err: unknown) {
-      console.error(err);
+      // User-cancelled wallet prompt should not be treated as an error.
+      if (isWalletUserRejection(err)) {
+        setStatus("idle");
+        setErrorMessage(null);
+        return;
+      }
+
       setStatus("error");
-      setErrorMessage(formatUnknownError(err));
+      
+      // Check if it's a wallet send error with insufficient SOL
+      if (checkInsufficientSOLError(err)) {
+        setErrorMessage(
+          "Insufficient SOL. Your wallet does not have enough SOL to complete this purchase including network fees.",
+        );
+      } else {
+        setErrorMessage(formatUnknownError(err));
+      }
     }
   };
 

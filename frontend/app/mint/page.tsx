@@ -6,6 +6,7 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { Metaplex, walletAdapterIdentity } from "@metaplex-foundation/js";
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
+import { isWalletUserRejection } from "@/lib/wallet-errors";
 
 export default function MintPage() {
   const { connection } = useConnection();
@@ -84,7 +85,12 @@ export default function MintPage() {
       // Redirect to NFT detail
       router.push(`/nft/${mintAddress}`);
     } catch (err: any) {
-      console.error(err);
+      if (isWalletUserRejection(err)) {
+        setError("Transaction cancelled in wallet.");
+        setStatus("idle");
+        return;
+      }
+
       setError(err?.message || String(err));
       setStatus("idle");
     }

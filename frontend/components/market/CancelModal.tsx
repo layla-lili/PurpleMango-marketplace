@@ -5,6 +5,7 @@ import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 import { Modal } from "@/components/ui/Modal";
 import { PublicKey } from "@solana/web3.js";
 import { buildCancelTransaction } from "@/lib/market";
+import { isWalletUserRejection } from "@/lib/wallet-errors";
 
 type CancelModalProps = {
   mint: string;
@@ -106,17 +107,20 @@ export function CancelModal({
         setSignature(null);
       }, 1500);
     } catch (err: unknown) {
-      console.error(err);
+      if (isWalletUserRejection(err)) {
+        setStatus("idle");
+        setErrorMessage(null);
+        return;
+      }
+
       setStatus("error");
 
       try {
         const e = err as any;
         if (e && typeof e.getLogs === "function") {
           const logs = await e.getLogs();
-          console.error("cancel logs:", logs);
           setErrorMessage(Array.isArray(logs) ? logs.join("\n") : String(logs));
         } else if (e && e.logs) {
-          console.error("err.logs:", e.logs);
           setErrorMessage(JSON.stringify(e.logs));
         } else if (e instanceof Error) {
           setErrorMessage(e.message);
@@ -126,7 +130,6 @@ export function CancelModal({
           setErrorMessage("Failed to cancel listing transaction.");
         }
       } catch (inner) {
-        console.error("error while logging cancel error:", inner);
         setErrorMessage(
           err instanceof Error ? err.message : "Failed to cancel listing.",
         );
