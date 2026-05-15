@@ -27,7 +27,10 @@ func (db *Database) GetListingByMint(mint string) (*NFTListing, error) {
 	var listing NFTListing
 	err := db.conn.Where("mint = ? AND active = ?", mint, true).First(&listing).Error
 	if err == gorm.ErrRecordNotFound {
-		return nil, nil // not found
+		err = db.conn.Where("original_mint = ? AND active = ?", mint, true).First(&listing).Error
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil // not found
+		}
 	}
 	return &listing, err
 }

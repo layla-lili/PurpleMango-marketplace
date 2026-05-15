@@ -53,6 +53,15 @@ const toBase64JsonDataUri = (payload: unknown) => {
   return `data:application/json;base64,${btoa(binary)}`;
 };
 
+const resolveMetadataUrl = (value: string) => {
+  if (value.startsWith("ipfs://")) {
+    const cid = value.replace("ipfs://", "");
+    return `${process.env.NEXT_PUBLIC_IPFS_GATEWAY || "https://ipfs.io/ipfs"}/${cid}`;
+  }
+
+  return value;
+};
+
 export default function AIWeightedMintPage() {
   const { connection } = useConnection();
   const wallet = useWallet();
@@ -198,7 +207,7 @@ export default function AIWeightedMintPage() {
       setStoredMetadataUri(stored.uri);
 
       const { nft, response } = await metaplex.nfts().create({
-        uri: stored.uri,
+        uri: resolveMetadataUrl(stored.uri),
         name: metadataResult.metadata.name,
         symbol: metadataResult.metadata.symbol || "PMNGO",
         sellerFeeBasisPoints: 500,
@@ -206,12 +215,29 @@ export default function AIWeightedMintPage() {
         tokenOwner: wallet.publicKey,
       });
 
+      const mintAddress = nft.mint.address.toBase58();
+      const signature = response.signature;
+
+      try {
+        await api.registerMint({
+          mintAddress,
+          ownerWallet: wallet.publicKey.toBase58(),
+          metadataUri: stored.uri,
+          imageUri: imageResult.image,
+          mintTx: signature,
+          status: "minted",
+        });
+      } catch (registryErr) {
+        // Mint succeeded, so only warn if registry persistence fails.
+        console.warn("mint registry persistence failed:", registryErr);
+      }
+
       setMintResult({
-        mintAddress: nft.mint.address.toBase58(),
-        signature: response.signature,
+        mintAddress,
+        signature,
       });
       redirectTimerRef.current = setTimeout(() => {
-        router.push(`/nft/${nft.mint.address.toBase58()}`);
+        router.push(`/nft/${mintAddress}`);
       }, 1400);
     } catch (err: unknown) {
       console.error("mint error (raw):", err);

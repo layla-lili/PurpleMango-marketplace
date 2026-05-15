@@ -62,6 +62,8 @@ const toNFT = ({
   image,
   creator,
   owner,
+  attributes,
+  royaltyBasisPoints,
 }: {
   mint: string;
   name: string;
@@ -70,6 +72,8 @@ const toNFT = ({
   image: string;
   creator: string;
   owner: string;
+  attributes?: Record<string, string | number>;
+  royaltyBasisPoints?: number;
 }): NFT => ({
   mint,
   name,
@@ -79,10 +83,19 @@ const toNFT = ({
   creator,
   owner,
   utilityType: "collectible",
-  attributes: {},
+  attributes: attributes || {},
+  royaltyBasisPoints,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
 });
+
+const formatRoyalty = (royaltyBasisPoints?: number) => {
+  if (royaltyBasisPoints == null) return "Unknown";
+  return `${(royaltyBasisPoints / 100).toFixed(2)}%`;
+};
+
+const formatAttributeValue = (value: string | number) =>
+  typeof value === "number" ? value.toString() : value;
 
 export default function NFTDetailPage({ params }: PageProps) {
   // Extract params via React.use() unwrapping for Next.js app router
@@ -175,6 +188,30 @@ export default function NFTDetailPage({ params }: PageProps) {
             }
           }
 
+          // Normalize attributes: support both array of {trait_type, value} and object map
+          let attributesObj: Record<string, string | number> = {};
+          const rawAttrs = metadataJson?.attributes;
+          if (Array.isArray(rawAttrs)) {
+            for (const a of rawAttrs) {
+              const traitType = a?.trait_type ?? a?.traitType ?? a?.trait;
+              const val =
+                a?.value ?? (a && typeof a === "object" ? a : undefined);
+              if (traitType) {
+                if (typeof val === "object") {
+                  try {
+                    attributesObj[String(traitType)] = JSON.stringify(val);
+                  } catch (e) {
+                    attributesObj[String(traitType)] = String(val);
+                  }
+                } else if (val !== undefined) {
+                  attributesObj[String(traitType)] = val as string | number;
+                }
+              }
+            }
+          } else if (rawAttrs && typeof rawAttrs === "object") {
+            attributesObj = rawAttrs as Record<string, string | number>;
+          }
+
           const hydrated = toNFT({
             mint,
             name: trimNullChars(metadataAccount.data.name) || mint,
@@ -191,6 +228,8 @@ export default function NFTDetailPage({ params }: PageProps) {
             ),
             creator: metadataAccount.updateAuthority.toBase58() || owner,
             owner,
+            attributes: attributesObj || {},
+            royaltyBasisPoints: metadataAccount.data.sellerFeeBasisPoints,
           });
 
           setChainNft(hydrated);
@@ -294,6 +333,33 @@ export default function NFTDetailPage({ params }: PageProps) {
             {nftData.description || "No description provided for this item."}
           </p>
 
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+            <div className="bg-surface border border-border-color p-4 rounded-xl flex flex-col">
+              <span className="text-xs text-muted uppercase tracking-wider mb-1">
+                Royalty
+              </span>
+              <span className="font-mono text-white">
+                {formatRoyalty(nftData.royaltyBasisPoints)}
+              </span>
+            </div>
+            <div className="bg-surface border border-border-color p-4 rounded-xl flex flex-col">
+              <span className="text-xs text-muted uppercase tracking-wider mb-1">
+                Utility
+              </span>
+              <span className="font-mono text-white capitalize">
+                {nftData.utilityType}
+              </span>
+            </div>
+            <div className="bg-surface border border-border-color p-4 rounded-xl flex flex-col">
+              <span className="text-xs text-muted uppercase tracking-wider mb-1">
+                Mint Status
+              </span>
+              <span className="font-mono text-white">
+                {isListed ? "Listed" : "Unlisted"}
+              </span>
+            </div>
+          </div>
+
           {/* Properties/Stats */}
           <div className="grid grid-cols-2 gap-4 mb-8">
             <div className="bg-surface border border-border-color p-4 rounded-xl flex flex-col">
@@ -318,6 +384,39 @@ export default function NFTDetailPage({ params }: PageProps) {
                 {nftData.owner} {isOwner && "(You)"}
               </span>
             </div>
+          </div>
+
+          <div className="mb-8">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-xl font-semibold text-white">Attributes</h2>
+              <span className="text-xs uppercase tracking-wider text-muted">
+                {Object.keys(nftData.attributes || {}).length} traits
+              </span>
+            </div>
+
+            {Object.keys(nftData.attributes || {}).length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {Object.entries(nftData.attributes || {}).map(
+                  ([key, value]) => (
+                    <div
+                      key={key}
+                      className="bg-surface border border-border-color p-4 rounded-xl flex flex-col"
+                    >
+                      <span className="text-xs text-muted uppercase tracking-wider mb-1">
+                        {key}
+                      </span>
+                      <span className="font-mono text-white">
+                        {formatAttributeValue(value)}
+                      </span>
+                    </div>
+                  ),
+                )}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-border-color bg-surface p-4 text-sm text-muted">
+                No attributes found in the metadata JSON.
+              </div>
+            )}
           </div>
 
           {/* Action Box */}

@@ -53,7 +53,7 @@ func main() {
 	}()
 
 	// Start API server
-	apiServer := api.NewAPIServer(db)
+	apiServer := api.NewAPIServer(db, cfg.RPCURL)
 	go func() {
 		apiErrCh <- apiServer.Start(":8080")
 	}()

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import useSWR from "swr";
 import { api } from "@/lib/api";
 import { NFTCard } from "@/components/nft/NFTCard";
@@ -58,6 +58,7 @@ export function NFTGrid() {
   const [type, setType] = useState<string>("all");
   const [sort, setSort] = useState<string>("recent");
   const [hydratedListings, setHydratedListings] = useState<Listing[]>([]);
+  const lastListingsKeyRef = useRef<string>("");
 
   const limit = 12;
   const offset = (page - 1) * limit;
@@ -71,6 +72,7 @@ export function NFTGrid() {
         type: type === "all" ? "" : type,
         sort,
       }),
+    { revalidateOnMount: true },
   );
 
   const listings: Listing[] = data?.listings || [];
@@ -81,10 +83,33 @@ export function NFTGrid() {
     let cancelled = false;
 
     const hydrateListings = async () => {
+      // If there are no listings, clear hydrated listings only when necessary
       if (!listings.length) {
-        setHydratedListings([]);
+        if (hydratedListings.length !== 0) {
+          setHydratedListings([]);
+        }
+        lastListingsKeyRef.current = "";
         return;
       }
+
+      // Avoid re-processing the same listings on every render by computing
+      // a stable key from the listings identifiers and skipping when unchanged.
+      const newKey = listings.map((l) => l.signature || l.mint || "").join("|");
+      // If listings key didn't change, still attempt hydration when there
+      // are fallback listings that haven't been hydrated yet. This ensures
+      // client-side navigation (cached SWR data) will still try to replace
+      // placeholder images without requiring a full page refresh.
+      if (newKey === lastListingsKeyRef.current) {
+        const needHydration = listings.some(
+          (l) =>
+            isFallbackListing(l) &&
+            !hydratedListings.some(
+              (h) => h.mint === l.mint && !isFallbackListing(h),
+            ),
+        );
+        if (!needHydration) return;
+      }
+      lastListingsKeyRef.current = newKey;
 
       const rpcUrl =
         process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "http://127.0.0.1:8899";
@@ -182,6 +207,19 @@ export function NFTGrid() {
 
       if (!cancelled) {
         setHydratedListings(next);
+
+        // Preload hydrated images to avoid a visible swap from placeholder
+        try {
+          for (const l of next) {
+            const img = l.nft?.image;
+            if (img && typeof img === "string" && img !== "/file.svg") {
+              const pre = new Image();
+              pre.src = img;
+            }
+          }
+        } catch {
+          // ignore preloading errors
+        }
       }
     };
 

@@ -8,6 +8,109 @@ const getHeaders = () => ({
 
 type JsonBody = Record<string, unknown>;
 
+type RegisterMintBody = {
+  mintAddress: string;
+  ownerWallet: string;
+  metadataUri: string;
+  imageUri?: string;
+  mintTx: string;
+  status?: string;
+};
+
+export type ReconcileListing = {
+  ID?: number;
+  Mint?: string;
+  Seller?: string;
+  Price?: number;
+  Signature?: string;
+  Slot?: number;
+  ListedAt?: string;
+  Active?: boolean;
+  MintStatus?: string;
+  LastSyncedAt?: string | null;
+  NeedsReconcile?: boolean;
+  OriginalMint?: string;
+  CreatedAt?: string;
+  UpdatedAt?: string;
+  DeletedAt?: string | null;
+};
+
+export type ReconcileStatusResponse = {
+  status: string;
+  needing_reconcile: number;
+  listings: ReconcileListing[];
+};
+
+export type SyncReconciliationResponse = {
+  status: string;
+  stale_count: number;
+  mints_reconciled: string[];
+  message: string;
+};
+
+export type MarkReconciledResponse = {
+  status: string;
+  mint: string;
+  result: string;
+};
+
+export type RecoveryScanResponse = {
+  status: string;
+  scanned_count: number;
+  stale_count: number;
+  stale_mints: string[];
+  message: string;
+};
+
+export type CompleteRecoveryResponse = {
+  status: string;
+  oldMint: string;
+  newMint: string;
+  mintTx: string;
+  message: string;
+  listing?: ReconcileListing;
+};
+
+export type IndexerStatusResponse = {
+  status: string;
+  health: string;
+  last_slot: number;
+  last_signature: string;
+  total_events: number;
+  last_updated_at: string;
+};
+
+export type MintRecord = {
+  ID?: number;
+  MintAddress?: string;
+  OwnerWallet?: string;
+  MetadataURI?: string;
+  MetadataCID?: string;
+  ImageURI?: string;
+  ImageCID?: string;
+  MintTx?: string;
+  Status?: string;
+  RecoveryNotes?: string;
+  CreatedAt?: string;
+  UpdatedAt?: string;
+  LastMintedAt?: string | null;
+  LastSyncedAt?: string | null;
+  id?: number;
+  mintAddress?: string;
+  ownerWallet?: string;
+  metadataUri?: string;
+  metadataCid?: string;
+  imageUri?: string;
+  imageCid?: string;
+  mintTx?: string;
+  status?: string;
+  recoveryNotes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  lastMintedAt?: string | null;
+  lastSyncedAt?: string | null;
+};
+
 type RawListing = {
   ID?: number | string;
   Mint?: string;
@@ -251,6 +354,14 @@ export const api = {
     return res.json();
   },
 
+  getIndexerStatus: async () => {
+    const res = await fetch(`${API}/admin/indexer-status`, {
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error("Failed to fetch indexer status");
+    return res.json() as Promise<IndexerStatusResponse>;
+  },
+
   // AI (Ollama via Go backend)
   generateImage: async (prompt: string) => {
     const res = await fetch(`${API}/ai/generate-image`, {
@@ -282,9 +393,80 @@ export const api = {
     return res.json();
   },
 
+  registerMint: async (body: RegisterMintBody) => {
+    const res = await fetch(`${API}/ai/register-mint`, {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error("Failed to register mint record");
+    return res.json();
+  },
+
+  getMintRecord: async (mint: string) => {
+    const res = await fetch(`${API}/ai/mints/${mint}`, {
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error("Failed to fetch mint record");
+    return res.json() as Promise<MintRecord>;
+  },
+
   aiHealth: async () => {
     const res = await fetch(`${API}/ai/health`, { headers: getHeaders() });
     if (!res.ok) throw new Error("Failed to fetch AI health");
     return res.json();
+  },
+
+  // Admin Reconciliation & Recovery
+  scanRecovery: async () => {
+    const res = await fetch(`${API}/admin/scan-recovery`, {
+      method: "POST",
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error("Failed to scan chain for stale mints");
+    return res.json() as Promise<RecoveryScanResponse>;
+  },
+
+  syncReconciliation: async (staleMints: string[]) => {
+    const res = await fetch(`${API}/admin/sync`, {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify({ staleMints }),
+    });
+    if (!res.ok) throw new Error("Failed to sync reconciliation");
+    return res.json();
+  },
+
+  getReconcileStatus: async () => {
+    const res = await fetch(`${API}/admin/reconcile-status`, {
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error("Failed to fetch reconcile status");
+    return res.json();
+  },
+
+  markReconciled: async (mint: string) => {
+    const res = await fetch(`${API}/admin/mark-reconciled`, {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify({ mint }),
+    });
+    if (!res.ok) throw new Error("Failed to mark reconciled");
+    return res.json();
+  },
+
+  completeRecovery: async (body: {
+    oldMint: string;
+    newMint: string;
+    mintTx: string;
+    ownerWallet?: string;
+  }) => {
+    const res = await fetch(`${API}/admin/complete-recovery`, {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error("Failed to complete recovery");
+    return res.json() as Promise<CompleteRecoveryResponse>;
   },
 };

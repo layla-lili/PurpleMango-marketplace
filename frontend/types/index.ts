@@ -8,6 +8,7 @@ export interface NFT {
   owner: string;
   utilityType: "collectible" | "membership" | "license" | string;
   attributes?: Record<string, string | number>;
+  royaltyBasisPoints?: number;
   createdAt: string;
   updatedAt: string;
 }

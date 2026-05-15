@@ -3,7 +3,9 @@ package api
 import (
 	"backend/internal/indexer/models"
 	"bytes"
+	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,18 +20,21 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gagliardetto/solana-go"
+	"github.com/gagliardetto/solana-go/rpc"
 	"github.com/gin-gonic/gin"
 )
 
 type APIServer struct {
 	db            *models.Database
 	router        *gin.Engine
+	rpcURL        string
 	metadataMu    sync.RWMutex
 	metadataBlobs map[string][]byte
 	metadataDir   string
 }
 
-func NewAPIServer(db *models.Database) *APIServer {
+func NewAPIServer(db *models.Database, rpcURL string) *APIServer {
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 	router.Use(gin.Logger(), gin.Recovery())
@@ -52,6 +57,7 @@ func NewAPIServer(db *models.Database) *APIServer {
 	api := &APIServer{
 		db:            db,
 		router:        router,
+		rpcURL:        rpcURL,
 		metadataBlobs: map[string][]byte{},
 		metadataDir:   metadataStoreDir(),
 	}
@@ -69,6 +75,7 @@ func (a *APIServer) registerRoutes() {
 
 	// Marketplace stats
 	a.router.GET("/stats", a.getStats)
+	a.router.GET("/admin/indexer-status", a.getIndexerStatus)
 
 	// Listings endpoints
 	a.router.GET("/listings", a.getListings)
@@ -86,7 +93,16 @@ func (a *APIServer) registerRoutes() {
 	a.router.POST("/ai/generate-image", a.generateImage)
 	a.router.POST("/ai/generate-metadata", a.generateMetadata)
 	a.router.POST("/ai/store-metadata", a.storeMetadata)
+	a.router.POST("/ai/register-mint", a.registerMint)
+	a.router.GET("/ai/mints/:mint", a.getMintRecord)
 	a.router.GET("/ai/metadata/:id", a.getStoredMetadata)
+
+	// Reconciliation & recovery (admin endpoints)
+	a.router.POST("/admin/scan-recovery", a.scanRecovery)
+	a.router.POST("/admin/sync", a.syncReconciliation)
+	a.router.GET("/admin/reconcile-status", a.getReconcileStatus)
+	a.router.POST("/admin/mark-reconciled", a.markReconciled)
+	a.router.POST("/admin/complete-recovery", a.completeRecovery)
 }
 
 func (a *APIServer) Start(addr string) error {
@@ -167,19 +183,29 @@ type storeMetadataRequest struct {
 	Metadata map[string]any `json:"metadata"`
 }
 
+type registerMintRequest struct {
+	MintAddress string `json:"mintAddress"`
+	OwnerWallet string `json:"ownerWallet"`
+	MetadataURI string `json:"metadataUri"`
+	ImageURI    string `json:"imageUri"`
+	MintTx      string `json:"mintTx"`
+	Status      string `json:"status,omitempty"`
+}
+
 // NFT metadata response
 type NFTMetadata struct {
-	Mint        string                 `json:"mint"`
-	Name        string                 `json:"name"`
-	Symbol      string                 `json:"symbol"`
-	Description string                 `json:"description"`
-	Image       string                 `json:"image"`
-	Creator     string                 `json:"creator"`
-	Owner       string                 `json:"owner"`
-	UtilityType string                 `json:"utilityType"`
-	Attributes  map[string]interface{} `json:"attributes"`
-	CreatedAt   string                 `json:"createdAt"`
-	UpdatedAt   string                 `json:"updatedAt"`
+	Mint               string                 `json:"mint"`
+	Name               string                 `json:"name"`
+	Symbol             string                 `json:"symbol"`
+	Description        string                 `json:"description"`
+	Image              string                 `json:"image"`
+	Creator            string                 `json:"creator"`
+	Owner              string                 `json:"owner"`
+	UtilityType        string                 `json:"utilityType"`
+	Attributes         map[string]interface{} `json:"attributes"`
+	RoyaltyBasisPoints *uint16                `json:"royaltyBasisPoints,omitempty"`
+	CreatedAt          string                 `json:"createdAt"`
+	UpdatedAt          string                 `json:"updatedAt"`
 }
 
 // ListingResponse wraps a listing with NFT metadata
@@ -482,6 +508,388 @@ func (a *APIServer) getStoredMetadata(c *gin.Context) {
 
 }
 
+func (a *APIServer) registerMint(c *gin.Context) {
+	var req registerMintRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(400, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	req.MintAddress = strings.TrimSpace(req.MintAddress)
+	req.OwnerWallet = strings.TrimSpace(req.OwnerWallet)
+	req.MetadataURI = strings.TrimSpace(req.MetadataURI)
+	req.ImageURI = strings.TrimSpace(req.ImageURI)
+	req.MintTx = strings.TrimSpace(req.MintTx)
+	req.Status = strings.TrimSpace(req.Status)
+
+	if req.MintAddress == "" || req.MetadataURI == "" {
+		c.JSON(400, gin.H{"error": "mintAddress and metadataUri are required"})
+		return
+	}
+
+	if req.Status == "" {
+		req.Status = "minted"
+	}
+
+	record := models.MintRegistry{
+		MintAddress:   req.MintAddress,
+		OwnerWallet:   req.OwnerWallet,
+		MetadataURI:   req.MetadataURI,
+		MetadataCID:   cidFromURI(req.MetadataURI),
+		ImageURI:      req.ImageURI,
+		ImageCID:      cidFromURI(req.ImageURI),
+		MintTx:        req.MintTx,
+		Status:        req.Status,
+		RecoveryNotes: "Pinned metadata/image can be reused for remint on validator resets.",
+	}
+
+	if err := a.db.UpsertMintRegistry(record); err != nil {
+		c.JSON(500, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(200, gin.H{
+		"ok":             true,
+		"mintAddress":    record.MintAddress,
+		"metadataUri":    record.MetadataURI,
+		"metadataCid":    record.MetadataCID,
+		"imageUri":       record.ImageURI,
+		"imageCid":       record.ImageCID,
+		"status":         record.Status,
+		"recoverability": "durable-off-chain",
+	})
+}
+
+func (a *APIServer) getMintRecord(c *gin.Context) {
+	mint := strings.TrimSpace(c.Param("mint"))
+	if mint == "" {
+		c.JSON(400, gin.H{"error": "mint is required"})
+		return
+	}
+
+	record, err := a.db.GetMintRegistry(mint)
+	if err != nil {
+		c.JSON(500, gin.H{"error": err.Error()})
+		return
+	}
+	if record == nil {
+		c.JSON(404, gin.H{"error": "mint record not found"})
+		return
+	}
+
+	c.JSON(200, record)
+}
+
+// AdminSyncRequest represents a reconciliation sync request
+type AdminSyncRequest struct {
+	StaleMints []string `json:"staleMints"` // list of mint addresses to mark as stale
+}
+
+type AdminCompleteRecoveryRequest struct {
+	OldMint     string `json:"oldMint"`
+	NewMint     string `json:"newMint"`
+	MintTx      string `json:"mintTx"`
+	OwnerWallet string `json:"ownerWallet,omitempty"`
+}
+
+// AdminMarkReconciledRequest marks a mint as reconciled (reminted/recovered)
+type AdminMarkReconciledRequest struct {
+	Mint string `json:"mint"` // original stale mint address
+}
+
+type IndexerStatusResponse struct {
+	Status        string `json:"status"`
+	Health        string `json:"health"`
+	LastSlot      uint64 `json:"last_slot"`
+	LastSignature string `json:"last_signature"`
+	TotalEvents   int64  `json:"total_events"`
+	LastUpdatedAt string `json:"last_updated_at"`
+}
+
+func (a *APIServer) scanRecovery(c *gin.Context) {
+	listings, err := a.db.GetActiveListings(10000, 0)
+	if err != nil {
+		c.JSON(500, gin.H{"error": fmt.Sprintf("failed to fetch active listings: %v", err)})
+		return
+	}
+
+	staleMints := make([]string, 0)
+	checked := 0
+	for _, listing := range listings {
+		mint := strings.TrimSpace(listing.Mint)
+		if mint == "" {
+			continue
+		}
+		checked++
+
+		exists, err := mintExistsOnChain(c.Request.Context(), a.rpcURL, mint)
+		if err != nil {
+			c.JSON(500, gin.H{"error": fmt.Sprintf("failed to inspect mint %s: %v", mint, err)})
+			return
+		}
+		if !exists {
+			staleMints = append(staleMints, mint)
+		}
+	}
+
+	if len(staleMints) > 0 {
+		if err := a.db.MarkListingsAsStale(staleMints); err != nil {
+			c.JSON(500, gin.H{"error": fmt.Sprintf("failed to mark stale listings: %v", err)})
+			return
+		}
+	}
+
+	c.JSON(200, gin.H{
+		"status":        "ok",
+		"scanned_count": checked,
+		"stale_count":   len(staleMints),
+		"stale_mints":   staleMints,
+		"message":       "chain scan complete",
+	})
+}
+
+func mintExistsOnChain(ctx context.Context, rpcURL, mint string) (bool, error) {
+	rpcURL = strings.TrimSpace(rpcURL)
+	if rpcURL == "" {
+		rpcURL = "http://127.0.0.1:8899"
+	}
+
+	reqBody := map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "getAccountInfo",
+		"params": []any{
+			mint,
+			map[string]any{"encoding": "base64"},
+		},
+	}
+
+	payload, err := json.Marshal(reqBody)
+	if err != nil {
+		return false, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, rpcURL, bytes.NewReader(payload))
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(resp.Body)
+		return false, fmt.Errorf("rpc returned %s: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+
+	var decoded struct {
+		Result struct {
+			Value *json.RawMessage `json:"value"`
+		} `json:"result"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
+		return false, err
+	}
+	if decoded.Error != nil {
+		return false, fmt.Errorf("%s", decoded.Error.Message)
+	}
+
+	return decoded.Result.Value != nil && string(*decoded.Result.Value) != "null", nil
+}
+
+func (a *APIServer) completeRecovery(c *gin.Context) {
+	var req AdminCompleteRecoveryRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(400, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	oldMint := strings.TrimSpace(req.OldMint)
+	newMint := strings.TrimSpace(req.NewMint)
+	mintTx := strings.TrimSpace(req.MintTx)
+	if oldMint == "" || newMint == "" || mintTx == "" {
+		c.JSON(400, gin.H{"error": "oldMint, newMint, and mintTx are required"})
+		return
+	}
+
+	listing, err := a.db.RemapListingMint(oldMint, newMint, mintTx)
+	if err != nil {
+		c.JSON(500, gin.H{"error": fmt.Sprintf("failed to remap listing: %v", err)})
+		return
+	}
+
+	oldRecord, err := a.db.GetMintRegistry(oldMint)
+	if err != nil {
+		c.JSON(500, gin.H{"error": fmt.Sprintf("failed to load mint registry: %v", err)})
+		return
+	}
+	if oldRecord != nil {
+		remintedAt := time.Now().UTC()
+		newRecord := *oldRecord
+		newRecord.MintAddress = newMint
+		if strings.TrimSpace(req.OwnerWallet) != "" {
+			newRecord.OwnerWallet = strings.TrimSpace(req.OwnerWallet)
+		}
+		newRecord.MintTx = mintTx
+		newRecord.Status = "reminted"
+		newRecord.RecoveryNotes = fmt.Sprintf("Reminted from %s", oldMint)
+		newRecord.LastMintedAt = &remintedAt
+		newRecord.LastSyncedAt = &remintedAt
+		if err := a.db.UpsertMintRegistry(newRecord); err != nil {
+			c.JSON(500, gin.H{"error": fmt.Sprintf("failed to store remint registry entry: %v", err)})
+			return
+		}
+
+		updatedOld := *oldRecord
+		updatedOld.Status = "replaced"
+		updatedOld.RecoveryNotes = fmt.Sprintf("Remapped to %s", newMint)
+		updatedOld.LastSyncedAt = &remintedAt
+		if err := a.db.UpsertMintRegistry(updatedOld); err != nil {
+			c.JSON(500, gin.H{"error": fmt.Sprintf("failed to update original mint registry: %v", err)})
+			return
+		}
+	}
+
+	c.JSON(200, gin.H{
+		"status":  "ok",
+		"oldMint": oldMint,
+		"newMint": newMint,
+		"mintTx":  mintTx,
+		"listing": listing,
+		"message": "recovery completed and listing remapped",
+	})
+}
+
+// syncReconciliation marks listings as stale if their on-chain mints no longer exist.
+// This is called after chain resets to reconcile the DB with chain state.
+func (a *APIServer) syncReconciliation(c *gin.Context) {
+	var req AdminSyncRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(400, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	if len(req.StaleMints) == 0 {
+		c.JSON(200, gin.H{
+			"status":           "ok",
+			"stale_count":      0,
+			"reconciled_count": 0,
+			"message":          "no mints to reconcile",
+		})
+		return
+	}
+
+	// Mark all provided mints as stale
+	if err := a.db.MarkListingsAsStale(req.StaleMints); err != nil {
+		c.JSON(500, gin.H{"error": fmt.Sprintf("failed to mark listings as stale: %v", err)})
+		return
+	}
+
+	c.JSON(200, gin.H{
+		"status":           "ok",
+		"stale_count":      len(req.StaleMints),
+		"mints_reconciled": req.StaleMints,
+		"message":          "listings marked as stale/orphaned and flagged for recovery",
+	})
+}
+
+// getReconcileStatus returns all listings currently needing reconciliation.
+func (a *APIServer) getReconcileStatus(c *gin.Context) {
+	listings, err := a.db.GetListingsNeedingReconcile()
+	if err != nil {
+		c.JSON(500, gin.H{"error": fmt.Sprintf("failed to fetch reconcile status: %v", err)})
+		return
+	}
+
+	resp := gin.H{
+		"status":            "ok",
+		"needing_reconcile": len(listings),
+		"listings":          listings,
+	}
+
+	c.JSON(200, resp)
+}
+
+// markReconciled marks a specific listing as reconciled (reminted to new address).
+func (a *APIServer) markReconciled(c *gin.Context) {
+	var req AdminMarkReconciledRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(400, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	mint := strings.TrimSpace(req.Mint)
+	if mint == "" {
+		c.JSON(400, gin.H{"error": "mint is required"})
+		return
+	}
+
+	if err := a.db.MarkListingReconciled(mint); err != nil {
+		c.JSON(500, gin.H{"error": fmt.Sprintf("failed to mark reconciled: %v", err)})
+		return
+	}
+
+	c.JSON(200, gin.H{
+		"status": "ok",
+		"mint":   mint,
+		"result": "listing marked as reconciled and active",
+	})
+}
+
+func (a *APIServer) getIndexerStatus(c *gin.Context) {
+	conn := a.db.GetConn()
+	if conn == nil {
+		c.JSON(200, IndexerStatusResponse{
+			Status:        "ok",
+			Health:        "offline",
+			LastSlot:      0,
+			LastSignature: "",
+			TotalEvents:   0,
+			LastUpdatedAt: "",
+		})
+		return
+	}
+
+	var checkpoint models.CheckpointData
+	if err := conn.Model(&models.CheckpointData{}).Order("last_updated_at DESC").First(&checkpoint).Error; err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "record not found") {
+			c.JSON(200, IndexerStatusResponse{
+				Status:        "ok",
+				Health:        "idle",
+				LastSlot:      0,
+				LastSignature: "",
+				TotalEvents:   0,
+				LastUpdatedAt: "",
+			})
+			return
+		}
+		c.JSON(500, gin.H{"error": fmt.Sprintf("failed to fetch indexer status: %v", err)})
+		return
+	}
+
+	health := "healthy"
+	if time.Since(checkpoint.LastUpdatedAt) > 2*time.Minute {
+		health = "stale"
+	}
+
+	c.JSON(200, IndexerStatusResponse{
+		Status:        "ok",
+		Health:        health,
+		LastSlot:      checkpoint.LastSlot,
+		LastSignature: checkpoint.LastSignature,
+		TotalEvents:   checkpoint.TotalEvents,
+		LastUpdatedAt: checkpoint.LastUpdatedAt.Format(time.RFC3339),
+	})
+}
+
 // GET /stats - Marketplace statistics
 func (a *APIServer) getStats(c *gin.Context) {
 	stats, err := a.db.GetStats()
@@ -507,10 +915,28 @@ func (a *APIServer) getListings(c *gin.Context) {
 		return
 	}
 
-	// Enrich listings with NFT metadata
-	enrichedListings := make([]ListingResponse, len(listings))
-	for i, listing := range listings {
-		enrichedListings[i] = a.enrichListing(listing)
+	// Enrich listings with NFT metadata, but protect each enrichment so a
+	// single bad listing doesn't take the whole endpoint down.
+	enrichedListings := make([]ListingResponse, 0, len(listings))
+	for _, listing := range listings {
+		// Per-listing protection: recover from panics and enforce a timeout
+		func(l models.NFTListing) {
+			defer func() {
+				if r := recover(); r != nil {
+					fmt.Printf("enrichListing panic for mint %s: %v\n", l.Mint, r)
+				}
+			}()
+
+			ch := make(chan ListingResponse, 1)
+			go func() { ch <- a.enrichListing(l) }()
+
+			select {
+			case res := <-ch:
+				enrichedListings = append(enrichedListings, res)
+			case <-time.After(6 * time.Second):
+				fmt.Printf("enrichListing timeout for mint %s\n", l.Mint)
+			}
+		}(listing)
 	}
 
 	c.JSON(200, gin.H{
@@ -534,8 +960,25 @@ func (a *APIServer) getListing(c *gin.Context) {
 		return
 	}
 
-	enrichedListing := a.enrichListing(*listing)
-	c.JSON(200, enrichedListing)
+	// Protect enrichment with recover and timeout so a bad metadata lookup
+	// doesn't cause a 500 response.
+	done := make(chan ListingResponse, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				fmt.Printf("enrichListing panic for mint %s: %v\n", listing.Mint, r)
+			}
+		}()
+		done <- a.enrichListing(*listing)
+	}()
+
+	select {
+	case enrichedListing := <-done:
+		c.JSON(200, enrichedListing)
+	case <-time.After(6 * time.Second):
+		fmt.Printf("enrichListing timeout for mint %s\n", listing.Mint)
+		c.JSON(200, listing) // return raw DB listing as a fallback
+	}
 }
 
 // GET /nfts/:mint - Current listing plus sales history for a mint
@@ -592,10 +1035,27 @@ func (a *APIServer) getSellerListings(c *gin.Context) {
 		return
 	}
 
-	// Enrich listings with NFT metadata
-	enrichedListings := make([]ListingResponse, len(listings))
-	for i, listing := range listings {
-		enrichedListings[i] = a.enrichListing(listing)
+	// Enrich listings with NFT metadata, recovering per-listing to avoid
+	// failing the whole response when enrichment fails.
+	enrichedListings := make([]ListingResponse, 0, len(listings))
+	for _, listing := range listings {
+		func(l models.NFTListing) {
+			defer func() {
+				if r := recover(); r != nil {
+					fmt.Printf("enrichListing panic for seller %s mint %s: %v\n", seller, l.Mint, r)
+				}
+			}()
+
+			ch := make(chan ListingResponse, 1)
+			go func() { ch <- a.enrichListing(l) }()
+
+			select {
+			case res := <-ch:
+				enrichedListings = append(enrichedListings, res)
+			case <-time.After(6 * time.Second):
+				fmt.Printf("enrichListing timeout for seller %s mint %s\n", seller, l.Mint)
+			}
+		}(listing)
 	}
 
 	c.JSON(200, gin.H{
@@ -680,10 +1140,26 @@ func (a *APIServer) getPortfolio(c *gin.Context) {
 		return
 	}
 
-	// Enrich listings with NFT metadata
-	enrichedListings := make([]ListingResponse, len(listings))
-	for i, listing := range listings {
-		enrichedListings[i] = a.enrichListing(listing)
+	// Enrich listings with NFT metadata, but keep the endpoint resilient.
+	enrichedListings := make([]ListingResponse, 0, len(listings))
+	for _, listing := range listings {
+		func(l models.NFTListing) {
+			defer func() {
+				if r := recover(); r != nil {
+					fmt.Printf("enrichListing panic for wallet %s mint %s: %v\n", wallet, l.Mint, r)
+				}
+			}()
+
+			ch := make(chan ListingResponse, 1)
+			go func() { ch <- a.enrichListing(l) }()
+
+			select {
+			case res := <-ch:
+				enrichedListings = append(enrichedListings, res)
+			case <-time.After(6 * time.Second):
+				fmt.Printf("enrichListing timeout for wallet %s mint %s\n", wallet, l.Mint)
+			}
+		}(listing)
 	}
 
 	var totalPurchased uint64
@@ -1141,6 +1617,242 @@ func xmlEscape(value string) string {
 	return replacer.Replace(value)
 }
 
+// MetaplexTokenMetadata represents the on-chain Metaplex Token Metadata account structure
+type MetaplexTokenMetadata struct {
+	Key                 uint8    // 4
+	UpdateAuthority     [32]byte // 32
+	Mint                [32]byte // 32
+	Data                MetaplexMetadataData
+	PrimarySaleHappened bool
+	IsMutable           bool
+	OwnerBump           uint8
+	EditionNonce        uint8
+	TokenStandard       *uint8
+	Collection          *MetaplexCollection
+	Uses                *MetaplexUses
+	CollectionDetails   *MetaplexCollectionDetails
+}
+
+type MetaplexMetadataData struct {
+	Name                 string
+	Symbol               string
+	URI                  string
+	SellerFeeBasisPoints uint16
+	Creators             []MetaplexCreator
+}
+
+type MetaplexCreator struct {
+	Address  [32]byte
+	Verified bool
+	Share    uint8
+}
+
+type MetaplexCollection struct {
+	Verified bool
+	Key      [32]byte
+}
+
+type MetaplexUses struct {
+	Usemethod uint8
+	Remaining uint64
+	Total     uint64
+}
+
+type MetaplexCollectionDetails struct {
+	Size uint64
+}
+
+// getMetaplexMetadata fetches Metaplex metadata for a given mint address
+func (a *APIServer) getMetaplexMetadata(ctx context.Context, mintStr string) (*MetaplexTokenMetadata, error) {
+	// Parse the mint address
+	mint, err := solana.PublicKeyFromBase58(mintStr)
+	if err != nil {
+		return nil, fmt.Errorf("invalid mint address: %w", err)
+	}
+
+	// Derive the metadata PDA
+	// Metaplex Token Metadata program ID (standard):
+	// metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s
+	metaplexProgramID, err := solana.PublicKeyFromBase58("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s")
+	if err != nil {
+		return nil, fmt.Errorf("invalid metaplex program id: %w", err)
+	}
+	metadataSeeds := [][]byte{
+		[]byte("metadata"),
+		metaplexProgramID[:],
+		mint[:],
+	}
+	metadataAddress, _, err := solana.FindProgramAddress(metadataSeeds, metaplexProgramID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to derive metadata PDA: %w", err)
+	}
+
+	// Fetch the account from RPC
+	client := rpc.New(a.rpcURL)
+	account, err := client.GetAccountInfo(ctx, metadataAddress)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch metadata account: %w", err)
+	}
+
+	if account == nil {
+		return nil, fmt.Errorf("metadata account not found")
+	}
+
+	// Parse the account data
+	metadata := &MetaplexTokenMetadata{}
+	if err := parseMetaplexMetadata(account.Value.Data.GetBinary(), metadata); err != nil {
+		return nil, fmt.Errorf("failed to parse metadata: %w", err)
+	}
+
+	return metadata, nil
+}
+
+// parseMetaplexMetadata parses the raw account data into a MetaplexTokenMetadata struct
+func parseMetaplexMetadata(data []byte, metadata *MetaplexTokenMetadata) error {
+	if len(data) < 1 {
+		return fmt.Errorf("metadata account data too short")
+	}
+
+	offset := 0
+
+	// Key (1 byte)
+	metadata.Key = data[offset]
+	offset += 1
+
+	if metadata.Key != 4 {
+		return fmt.Errorf("invalid metadata key: expected 4, got %d", metadata.Key)
+	}
+
+	// UpdateAuthority (32 bytes)
+	if offset+32 > len(data) {
+		return fmt.Errorf("insufficient data for update authority")
+	}
+	copy(metadata.UpdateAuthority[:], data[offset:offset+32])
+	offset += 32
+
+	// Mint (32 bytes)
+	if offset+32 > len(data) {
+		return fmt.Errorf("insufficient data for mint")
+	}
+	copy(metadata.Mint[:], data[offset:offset+32])
+	offset += 32
+
+	// MetadataData
+	// Name (string: 4 bytes length + data)
+	if offset+4 > len(data) {
+		return fmt.Errorf("insufficient data for name length")
+	}
+	nameLen := binary.LittleEndian.Uint32(data[offset : offset+4])
+	offset += 4
+	if offset+int(nameLen) > len(data) {
+		return fmt.Errorf("insufficient data for name")
+	}
+	metadata.Data.Name = string(data[offset : offset+int(nameLen)])
+	offset += int(nameLen)
+
+	// Symbol (string: 4 bytes length + data)
+	if offset+4 > len(data) {
+		return fmt.Errorf("insufficient data for symbol length")
+	}
+	symbolLen := binary.LittleEndian.Uint32(data[offset : offset+4])
+	offset += 4
+	if offset+int(symbolLen) > len(data) {
+		return fmt.Errorf("insufficient data for symbol")
+	}
+	metadata.Data.Symbol = string(data[offset : offset+int(symbolLen)])
+	offset += int(symbolLen)
+
+	// URI (string: 4 bytes length + data)
+	if offset+4 > len(data) {
+		return fmt.Errorf("insufficient data for URI length")
+	}
+	uriLen := binary.LittleEndian.Uint32(data[offset : offset+4])
+	offset += 4
+	if offset+int(uriLen) > len(data) {
+		return fmt.Errorf("insufficient data for URI")
+	}
+	metadata.Data.URI = string(data[offset : offset+int(uriLen)])
+	offset += int(uriLen)
+
+	// SellerFeeBasisPoints (2 bytes)
+	if offset+2 > len(data) {
+		return fmt.Errorf("insufficient data for seller fee basis points")
+	}
+	metadata.Data.SellerFeeBasisPoints = binary.LittleEndian.Uint16(data[offset : offset+2])
+	offset += 2
+
+	// Creators (vector: 4 bytes length + creators)
+	if offset+4 > len(data) {
+		return fmt.Errorf("insufficient data for creators length")
+	}
+	creatorsLen := binary.LittleEndian.Uint32(data[offset : offset+4])
+	offset += 4
+	metadata.Data.Creators = make([]MetaplexCreator, creatorsLen)
+	for i := 0; i < int(creatorsLen); i++ {
+		// Address (32 bytes)
+		if offset+32 > len(data) {
+			return fmt.Errorf("insufficient data for creator address")
+		}
+		copy(metadata.Data.Creators[i].Address[:], data[offset:offset+32])
+		offset += 32
+
+		// Verified (1 byte)
+		if offset+1 > len(data) {
+			return fmt.Errorf("insufficient data for creator verified")
+		}
+		metadata.Data.Creators[i].Verified = data[offset] != 0
+		offset += 1
+
+		// Share (1 byte)
+		if offset+1 > len(data) {
+			return fmt.Errorf("insufficient data for creator share")
+		}
+		metadata.Data.Creators[i].Share = data[offset]
+		offset += 1
+	}
+
+	// PrimarySaleHappened (1 byte)
+	if offset+1 > len(data) {
+		return fmt.Errorf("insufficient data for primary sale happened")
+	}
+	metadata.PrimarySaleHappened = data[offset] != 0
+	offset += 1
+
+	// IsMutable (1 byte)
+	if offset+1 > len(data) {
+		return fmt.Errorf("insufficient data for is mutable")
+	}
+	metadata.IsMutable = data[offset] != 0
+	offset += 1
+
+	return nil
+}
+
+// getMetaplexRoyalty fetches the royalty basis points from Metaplex metadata
+func (a *APIServer) getMetaplexRoyalty(ctx context.Context, mintStr string) *uint16 {
+	metadata, err := a.getMetaplexMetadata(ctx, mintStr)
+	if err != nil {
+		// Log but don't fail - we'll just not have royalty info
+		fmt.Printf("failed to fetch metaplex metadata for %s: %v\n", mintStr, err)
+		return nil
+	}
+
+	if metadata != nil && metadata.Data.SellerFeeBasisPoints > 0 {
+		return &metadata.Data.SellerFeeBasisPoints
+	}
+	return nil
+}
+
+type OffChainMetadata struct {
+	Name        string                   `json:"name"`
+	Description string                   `json:"description"`
+	Image       string                   `json:"image"`
+	Attributes  []map[string]interface{} `json:"attributes"`
+	Symbol      string                   `json:"symbol"`
+	URI         string                   `json:"uri"`
+	Properties  map[string]interface{}   `json:"properties"`
+}
+
 // enrichListing enhances a listing with NFT metadata
 func (a *APIServer) enrichListing(listing models.NFTListing) ListingResponse {
 	response := ListingResponse{
@@ -1155,12 +1867,11 @@ func (a *APIServer) enrichListing(listing models.NFTListing) ListingResponse {
 	}
 
 	// Create a basic NFT metadata response
-	// In the future, this can fetch from Metaplex on-chain or from a stored metadata table
 	response.NFT = &NFTMetadata{
 		Mint:        listing.Mint,
 		Name:        fmt.Sprintf("NFT %s", listing.Mint[:8]),
 		Symbol:      "NFT",
-		Description: "Unlisted NFT from Purple Mango Marketplace",
+		Description: "NFT from Purple Mango Marketplace",
 		Image:       fmt.Sprintf("https://via.placeholder.com/800x800/1A1030/7C3AED?text=%s", listing.Mint[:6]),
 		Creator:     listing.Seller,
 		Owner:       listing.Seller,
@@ -1170,7 +1881,84 @@ func (a *APIServer) enrichListing(listing models.NFTListing) ListingResponse {
 		UpdatedAt:   listing.UpdatedAt.Format(time.RFC3339),
 	}
 
+	// Fetch Metaplex metadata to enhance response with real on-chain data
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if metadata, err := a.getMetaplexMetadata(ctx, listing.Mint); err == nil && metadata != nil {
+		// Update with real Metaplex data
+		response.NFT.Name = strings.TrimSpace(metadata.Data.Name)
+		response.NFT.Symbol = strings.TrimSpace(metadata.Data.Symbol)
+
+		// Set royalty if present
+		if metadata.Data.SellerFeeBasisPoints > 0 {
+			response.NFT.RoyaltyBasisPoints = &metadata.Data.SellerFeeBasisPoints
+		}
+
+		// Try to fetch off-chain metadata for attributes
+		if metadata.Data.URI != "" {
+			if offChainMeta, err := a.fetchOffChainMetadata(metadata.Data.URI); err == nil {
+				if offChainMeta != nil {
+					// Convert attributes array to map format (trait_type -> value)
+					if len(offChainMeta.Attributes) > 0 {
+						attrsMap := make(map[string]interface{})
+						for _, attr := range offChainMeta.Attributes {
+							// Metaplex attributes have trait_type and value fields
+							if traitType, ok := attr["trait_type"]; ok {
+								if value, ok := attr["value"]; ok {
+									attrsMap[fmt.Sprintf("%v", traitType)] = value
+								}
+							}
+						}
+						if len(attrsMap) > 0 {
+							response.NFT.Attributes = attrsMap
+						}
+					}
+					if offChainMeta.Image != "" {
+						response.NFT.Image = offChainMeta.Image
+					}
+					if offChainMeta.Description != "" {
+						response.NFT.Description = offChainMeta.Description
+					}
+				}
+			}
+		}
+	}
+
 	return response
+}
+
+// fetchOffChainMetadata fetches JSON metadata from a URI (IPFS or HTTP)
+func (a *APIServer) fetchOffChainMetadata(uri string) (*OffChainMetadata, error) {
+	// Handle IPFS URIs
+	if strings.HasPrefix(uri, "ipfs://") {
+		cid := strings.TrimPrefix(uri, "ipfs://")
+		uri = fmt.Sprintf("https://ipfs.io/ipfs/%s", cid)
+	}
+
+	// Fetch the metadata
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get(uri)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch metadata from %s: %w", uri, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to fetch metadata: status %d", resp.StatusCode)
+	}
+
+	body, err := ioutil.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read metadata response: %w", err)
+	}
+
+	metadata := &OffChainMetadata{}
+	if err := json.Unmarshal(body, metadata); err != nil {
+		return nil, fmt.Errorf("failed to parse metadata JSON: %w", err)
+	}
+
+	return metadata, nil
 }
 
 func metadataStoreDir() string {
@@ -1215,6 +2003,24 @@ func extensionForContentType(contentType string) string {
 	default:
 		return ".png"
 	}
+}
+
+func cidFromURI(uri string) string {
+	trimmed := strings.TrimSpace(uri)
+	if strings.HasPrefix(trimmed, "ipfs://") {
+		return strings.TrimPrefix(trimmed, "ipfs://")
+	}
+
+	if strings.HasPrefix(trimmed, "https://") || strings.HasPrefix(trimmed, "http://") {
+		if parsed, err := url.Parse(trimmed); err == nil {
+			parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+			if len(parts) >= 2 && parts[0] == "ipfs" {
+				return parts[1]
+			}
+		}
+	}
+
+	return ""
 }
 
 func (a *APIServer) metadataFilePath(id string) string {

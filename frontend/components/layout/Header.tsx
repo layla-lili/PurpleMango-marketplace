@@ -7,6 +7,11 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { useEffect, useState } from "react";
 import { formatSol } from "@/lib/utils";
 
+type RpcConnectionLike = {
+  rpcEndpoint?: string;
+  _rpcEndpoint?: string;
+};
+
 export function Header() {
   const pathname = usePathname();
 
@@ -16,6 +21,7 @@ export function Header() {
     { name: "Submit", path: "/submit" },
     { name: "Portfolio", path: "/portfolio" },
     { name: "Activity", path: "/activity" },
+    { name: "Recovery", path: "/admin/recovery" },
   ];
 
   return (
@@ -60,8 +66,10 @@ function RPCIndicator() {
     number | bigint | null
   >(null);
 
-  const endpoint =
-    (connection as any)?.rpcEndpoint ?? (connection as any)?._rpcEndpoint ?? "";
+  const endpoint = (() => {
+    const rpcConnection = connection as RpcConnectionLike;
+    return rpcConnection.rpcEndpoint ?? rpcConnection._rpcEndpoint ?? "";
+  })();
 
   const cluster = endpoint.includes("devnet")
     ? "devnet"
@@ -85,7 +93,7 @@ function RPCIndicator() {
         }
         const lamports = await connection.getBalance(publicKey);
         if (mounted) setBalanceLamports(lamports);
-      } catch (err) {
+      } catch {
         if (mounted) setBalanceLamports(null);
       }
     };
@@ -93,8 +101,6 @@ function RPCIndicator() {
     if (connected && cluster === "localnet") {
       fetchBalance();
       timer = setInterval(fetchBalance, 30_000);
-    } else {
-      setBalanceLamports(null);
     }
 
     return () => {
