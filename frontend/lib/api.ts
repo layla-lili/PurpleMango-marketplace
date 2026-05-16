@@ -80,6 +80,20 @@ export type IndexerStatusResponse = {
   last_updated_at: string;
 };
 
+export type EventLog = {
+  id?: number;
+  eventName?: string;
+  signature: string;
+  slot: number;
+  data?: Record<string, unknown>;
+  createdAt: string;
+};
+
+export type EventsResponse = {
+  events: EventLog[];
+  count: number;
+};
+
 export type MintRecord = {
   ID?: number;
   MintAddress?: string;
@@ -278,17 +292,19 @@ export const api = {
     };
   },
 
-  getListing: async (mint: string) => {
+  getListing: async (mint: string, allow404 = false) => {
     const res = await fetch(`${API}/listings/${mint}`, {
       headers: getHeaders(),
     });
+    if (res.status === 404 && allow404) return null;
     if (!res.ok) throw new Error("Failed to fetch listing");
     return normalizeListing(await res.json());
   },
 
   // NFTs
-  getNFT: async (mint: string) => {
+  getNFT: async (mint: string, allow404 = false) => {
     const res = await fetch(`${API}/nfts/${mint}`, { headers: getHeaders() });
+    if (res.status === 404 && allow404) return null;
     if (!res.ok) throw new Error("Failed to fetch NFT");
     const data = await res.json();
     return {
@@ -357,10 +373,37 @@ export const api = {
     };
   },
 
+  getEvents: async (params?: Record<string, string>) => {
+    const url = new URL(`${API}/events`);
+    if (params) {
+      Object.keys(params).forEach((key) =>
+        url.searchParams.append(key, params[key]),
+      );
+    }
+    const res = await fetch(url.toString(), { headers: getHeaders() });
+    if (!res.ok) throw new Error("Failed to fetch events");
+    const data = await res.json();
+    return {
+      ...data,
+      events: Array.isArray(data.events)
+        ? data.events.map((event: EventLog) => ({
+            ...event,
+            slot: Number(event.slot),
+          }))
+        : [],
+      count: data.count ?? 0,
+    } as EventsResponse;
+  },
+
   getStats: async () => {
     const res = await fetch(`${API}/stats`, { headers: getHeaders() });
     if (!res.ok) throw new Error("Failed to fetch stats");
-    return res.json();
+    const data = await res.json();
+    return {
+      activeListings: Number(data.active_listings ?? data.activeListings ?? 0),
+      totalSales: Number(data.total_sales ?? data.totalSales ?? 0),
+      totalVolume: Number(data.total_volume ?? data.totalVolume ?? 0),
+    };
   },
 
   getIndexerStatus: async () => {

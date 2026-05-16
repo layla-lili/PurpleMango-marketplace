@@ -78,6 +78,7 @@ type MintRegistry struct {
 	ID            uint   `gorm:"primaryKey"`
 	MintAddress   string `gorm:"uniqueIndex;index"`
 	OwnerWallet   string `gorm:"index"`
+	UtilityType   string `gorm:"index;default:collectible"`
 	MetadataURI   string
 	MetadataCID   string `gorm:"column:metadata_cid;index"`
 	ImageURI      string

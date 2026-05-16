@@ -4,6 +4,7 @@ import React, { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { useSWRConfig } from "swr";
 import { api } from "@/lib/api";
 import { formatSol, truncateAddress } from "@/lib/utils";
 import { UtilityBadge } from "@/components/nft/UtilityBadge";
@@ -101,6 +102,7 @@ export default function NFTDetailPage({ params }: PageProps) {
   // Extract params via React.use() unwrapping for Next.js app router
   const { mint } = use(params);
   const router = useRouter();
+  const { mutate } = useSWRConfig();
   const { publicKey } = useWallet();
   const { connection } = useConnection();
   const [backendNft, setBackendNft] = useState<NFT | null>(null);
@@ -154,16 +156,16 @@ export default function NFTDetailPage({ params }: PageProps) {
 
       try {
         const [nftResponse, listingResponse] = await Promise.allSettled([
-          api.getNFT(mint),
-          api.getListing(mint),
+          api.getNFT(mint, true),
+          api.getListing(mint, true),
         ]);
 
         if (cancelled) return;
 
-        if (nftResponse.status === "fulfilled") {
+        if (nftResponse.status === "fulfilled" && nftResponse.value) {
           const nftPayload = nftResponse.value;
           const fallbackListing =
-            listingResponse.status === "fulfilled"
+            listingResponse.status === "fulfilled" && listingResponse.value
               ? listingResponse.value
               : null;
           const backendCandidate = nftPayload.listing?.nft ?? null;
@@ -177,7 +179,9 @@ export default function NFTDetailPage({ params }: PageProps) {
         }
 
         setListingData(
-          listingResponse.status === "fulfilled" ? listingResponse.value : null,
+          listingResponse.status === "fulfilled" && listingResponse.value
+            ? listingResponse.value
+            : null,
         );
 
         try {
@@ -523,9 +527,11 @@ export default function NFTDetailPage({ params }: PageProps) {
           onClose={() => setShowCancelModal(false)}
           onCancel={() => {
             setShowCancelModal(false);
-            setIsRefreshing(true);
-            // Refresh the page to show updated listing status
-            scheduleDetailRefresh();
+            setIsRefreshing(false);
+            setListingData((current) =>
+              current ? { ...current, active: false } : current,
+            );
+            void mutate(["/portfolio", publicKey?.toBase58() ?? ""]);
           }}
         />
       ) : null}

@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import useSWR from "swr";
+import { useSWRConfig } from "swr";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
 import { Metadata } from "@metaplex-foundation/mpl-token-metadata";
@@ -67,7 +67,7 @@ const toChainNFT = ({
 });
 
 export default function PortfolioPage() {
-  const router = useRouter();
+  const { mutate } = useSWRConfig();
   const { publicKey, connected } = useWallet();
   const { connection } = useConnection();
   const wallet = publicKey?.toBase58() || "";
@@ -454,11 +454,10 @@ export default function PortfolioPage() {
             setSelectedListingForCancel(null);
           }}
           onCancel={() => {
-            // Refresh portfolio after cancel
             setCancelModalOpen(false);
             setSelectedListingForCancel(null);
-            // Refresh the page to show updated listings
-            router.refresh();
+            // Revalidate the cached portfolio so the listing disappears immediately.
+            mutate(connected ? ["/portfolio", wallet] : null);
           }}
         />
       )}

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { api } from "@/lib/api";
-import { Sale } from "@/types";
+import { Listing, Sale } from "@/types";
 import { lamportsToSol, truncateAddress } from "@/lib/utils";
 import { isHiddenMint } from "@/lib/hidden-mints";
 
@@ -20,19 +20,69 @@ type SalesResponse = {
   count: number;
 };
 
+type ListingsResponse = {
+  listings: Listing[];
+  count: number;
+  total: number;
+};
+
+type EventsResponse = {
+  events: Array<{
+    id?: number;
+    eventName?: string;
+    signature: string;
+    slot: number;
+    data?: Record<string, unknown>;
+    createdAt: string;
+  }>;
+  count: number;
+};
+
 export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
   const [mode, setMode] = useState<"ticker" | "list">("ticker");
-  const [eventType, setEventType] = useState<string>("sold");
+  const [eventType, setEventType] = useState<string>("listed");
   const [period, setPeriod] = useState<string>("24h");
   const [limit, setLimit] = useState(12);
   const [offset, setOffset] = useState(0);
 
-  const { data: salesData, isLoading } = useSWR<SalesResponse>(
-    ["/sales", eventType, period, limit, offset],
+  const shouldFetchSales = eventType === "sold";
+  const shouldFetchListings = eventType === "listed";
+  const shouldFetchEvents = eventType === "cancelled";
+
+  const { data: salesData, isLoading: isLoadingSales } = useSWR<SalesResponse>(
+    shouldFetchSales ? ["/sales", eventType, period, limit, offset] : null,
     () =>
       api.getSales({
         event_type: eventType,
         period,
+        limit: String(limit),
+        offset: String(offset),
+      }),
+    {
+      refreshInterval: mode === "ticker" ? 5_000 : 0,
+      revalidateOnFocus: false,
+    },
+  );
+
+  const { data: listingsData, isLoading: isLoadingListings } =
+    useSWR<ListingsResponse>(
+      shouldFetchListings ? ["/listings", eventType, limit, offset] : null,
+      () =>
+        api.getListings({
+          limit: String(limit),
+          offset: String(offset),
+        }),
+      {
+        refreshInterval: mode === "ticker" ? 5_000 : 0,
+        revalidateOnFocus: false,
+      },
+    );
+
+  const { data: eventsData, isLoading: isLoadingEvents } = useSWR<EventsResponse>(
+    shouldFetchEvents ? ["/events", eventType, limit, offset] : null,
+    () =>
+      api.getEvents({
+        event_name: "ListingCancelled",
         limit: String(limit),
         offset: String(offset),
       }),
@@ -47,20 +97,42 @@ export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
   }, [defaultMode]);
 
   const sales = salesData?.sales || [];
+  const listed = listingsData?.listings || [];
+  const cancelled = eventsData?.events || [];
   const visibleSales = sales.filter((sale) => !isHiddenMint(sale.mint));
+  const visibleListed = listed.filter((listing) => !isHiddenMint(listing.mint));
+  const visibleCancelled = cancelled.filter((event) => {
+    const mint = String(event.data?.mint || "");
+    return mint ? !isHiddenMint(mint) : true;
+  });
+  const isLoading =
+    eventType === "sold"
+      ? isLoadingSales
+      : eventType === "listed"
+        ? isLoadingListings
+        : eventType === "cancelled"
+          ? isLoadingEvents
+          : false;
 
   const [scrollPosition, setScrollPosition] = useState(0);
 
+  const tickerLength =
+    eventType === "sold"
+      ? visibleSales.length
+      : eventType === "listed"
+        ? visibleListed.length
+        : visibleCancelled.length;
+
   useEffect(() => {
     if (mode !== "ticker") return;
-    if (!visibleSales || visibleSales.length === 0) return;
+    if (tickerLength === 0) return;
 
     const timer = setInterval(() => {
-      setScrollPosition((prev) => (prev + 1) % (visibleSales.length || 1));
+      setScrollPosition((prev) => (prev + 1) % tickerLength);
     }, 4_000);
 
     return () => clearInterval(timer);
-  }, [visibleSales, mode]);
+  }, [tickerLength, mode]);
 
   if (isLoading) {
     return (
@@ -71,16 +143,74 @@ export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
   }
 
   if (mode === "ticker") {
-    const displayedEvent =
+    const displayedSale =
       visibleSales[scrollPosition % Math.max(1, visibleSales.length)];
+    const displayedListing =
+      visibleListed[scrollPosition % Math.max(1, visibleListed.length)];
+    const displayedCancelled =
+      visibleCancelled[scrollPosition % Math.max(1, visibleCancelled.length)];
 
-    if (!displayedEvent) {
+    if (eventType === "cancelled") {
+      if (!displayedCancelled) {
+        return (
+          <div className="animate-pulse">
+            <div className="h-16 bg-surface rounded-lg border border-border-color" />
+          </div>
+        );
+      }
+
+      const mint = String(displayedCancelled.data?.mint || "");
+      const seller = String(displayedCancelled.data?.seller || "");
+
+      return (
+        <div className="bg-surface border border-border-color rounded-lg p-4 overflow-hidden">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 min-w-fit">
+              <div className="w-2 h-2 bg-warning rounded-full animate-pulse" />
+              <span className="text-xs font-medium text-warning uppercase tracking-wide">
+                Cancelled
+              </span>
+            </div>
+
+            <div className="flex-1 overflow-hidden">
+              <div className="truncate text-sm text-white">
+                <span className="font-medium">{truncateAddress(seller)}</span>
+                <span className="text-muted mx-2">cancelled listing for</span>
+                <span className="font-medium">{mint || "NFT"}</span>
+              </div>
+            </div>
+
+            <div className="min-w-fit">
+              <button
+                onClick={() => setMode("list")}
+                className="text-sm px-3 py-1 rounded-full border border-border-color hover:bg-surface"
+              >
+                View all
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (eventType === "sold" && !displayedSale) {
       return (
         <div className="animate-pulse">
           <div className="h-16 bg-surface rounded-lg border border-border-color" />
         </div>
       );
     }
+
+    if (eventType === "listed" && !displayedListing) {
+      return (
+        <div className="animate-pulse">
+          <div className="h-16 bg-surface rounded-lg border border-border-color" />
+        </div>
+      );
+    }
+
+    const pagerItems = eventType === "sold" ? visibleSales : visibleListed;
+    const pagerCancelledItems = visibleCancelled;
 
     return (
       <div className="bg-surface border border-border-color rounded-lg p-4 overflow-hidden">
@@ -94,28 +224,60 @@ export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
 
           <div className="flex-1 overflow-hidden">
             <div className="truncate text-sm text-white">
-              <span className="font-medium">
-                {truncateAddress(displayedEvent.seller)}
-              </span>
-              <span className="text-muted mx-2">sold</span>
-              <span className="font-medium">
-                {displayedEvent.nft?.name || "NFT"}
-              </span>
-              <span className="text-muted mx-2">for</span>
-              <span className="font-medium text-primary">
-                {lamportsToSol(displayedEvent.price)} SOL
-              </span>
+              {eventType === "sold" ? (
+                <>
+                  <span className="font-medium">
+                    {truncateAddress(displayedSale!.seller)}
+                  </span>
+                  <span className="text-muted mx-2">sold</span>
+                  <span className="font-medium">
+                    {displayedSale!.nft?.name || "NFT"}
+                  </span>
+                  <span className="text-muted mx-2">for</span>
+                  <span className="font-medium text-primary">
+                    {lamportsToSol(displayedSale!.price)} SOL
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="font-medium">
+                    {truncateAddress(displayedListing!.seller)}
+                  </span>
+                  <span className="text-muted mx-2">listed</span>
+                  <span className="font-medium">
+                    {displayedListing!.nft?.name || displayedListing!.mint}
+                  </span>
+                  <span className="text-muted mx-2">for</span>
+                  <span className="font-medium text-primary">
+                    {lamportsToSol(displayedListing!.price)} SOL
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
           <div className="flex gap-1 min-w-fit">
-            {visibleSales
-              .slice(0, Math.min(5, visibleSales.length))
+            {(eventType === "sold"
+              ? pagerItems
+              : eventType === "listed"
+                ? pagerItems
+                : pagerCancelledItems
+            )
+              .slice(0, Math.min(5, eventType === "sold" ? visibleSales.length : eventType === "listed" ? visibleListed.length : visibleCancelled.length))
               .map((_, idx: number) => (
                 <div
                   key={idx}
                   className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                    idx === scrollPosition % visibleSales.length
+                    idx ===
+                    scrollPosition %
+                      Math.max(
+                        1,
+                        eventType === "sold"
+                          ? visibleSales.length
+                          : eventType === "listed"
+                            ? visibleListed.length
+                            : visibleCancelled.length,
+                      )
                       ? "bg-primary"
                       : "bg-border-color"
                   }`}
@@ -196,38 +358,112 @@ export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
       </div>
 
       <div className="space-y-3">
-        {visibleSales.length === 0 ? (
-          <div className="text-muted text-center py-6">No events found.</div>
+        {eventType === "sold" ? (
+          visibleSales.length === 0 ? (
+            <div className="text-muted text-center py-6">
+              No sold events found yet.
+            </div>
+          ) : (
+            visibleSales.map((s: Sale) => (
+              <div
+                key={s.signature || s.id}
+                className="flex items-center justify-between p-3 rounded-md border border-border-color bg-background/20"
+              >
+                <div>
+                  <div className="text-sm text-white font-medium">
+                    {s.nft?.name || s.mint}
+                  </div>
+                  <div className="text-xs text-muted">
+                    {truncateAddress(s.seller)} → {truncateAddress(s.buyer || "")}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="font-mono text-white">
+                    {lamportsToSol(s.price)} SOL
+                  </div>
+                  <div className="text-xs text-muted">
+                    {new Date(s.createdAt).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+            ))
+          )
+        ) : eventType === "listed" ? visibleListed.length === 0 ? (
+          <div className="text-muted text-center py-6">
+            No listed events found yet.
+          </div>
         ) : (
-          visibleSales.map((s: Sale) => (
+          visibleListed.map((listing: Listing) => (
             <div
-              key={s.signature || s.id}
+              key={listing.signature || listing.id}
               className="flex items-center justify-between p-3 rounded-md border border-border-color bg-background/20"
             >
               <div>
                 <div className="text-sm text-white font-medium">
-                  {s.nft?.name || s.mint}
+                  {listing.nft?.name || listing.mint}
                 </div>
                 <div className="text-xs text-muted">
-                  {truncateAddress(s.seller)} → {truncateAddress(s.buyer || "")}
+                  {truncateAddress(listing.seller)} listed for sale
                 </div>
               </div>
               <div className="text-right">
                 <div className="font-mono text-white">
-                  {lamportsToSol(s.price)} SOL
+                  {lamportsToSol(listing.price)} SOL
                 </div>
                 <div className="text-xs text-muted">
-                  {new Date(s.createdAt).toLocaleString()}
+                  {new Date(listing.createdAt).toLocaleString()}
                 </div>
               </div>
             </div>
           ))
+        ) : visibleCancelled.length === 0 ? (
+          <div className="text-muted text-center py-6">
+            No cancelled events found yet.
+          </div>
+        ) : (
+          visibleCancelled.map((event) => {
+            const mint = String(event.data?.mint || "");
+            const seller = String(event.data?.seller || "");
+            return (
+              <div
+                key={event.signature || `${event.eventName}-${event.slot}`}
+                className="flex items-center justify-between p-3 rounded-md border border-border-color bg-background/20"
+              >
+                <div>
+                  <div className="text-sm text-white font-medium">
+                    {mint || "Cancelled NFT"}
+                  </div>
+                  <div className="text-xs text-muted">
+                    {truncateAddress(seller)} cancelled listing
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="font-mono text-white">Cancelled</div>
+                  <div className="text-xs text-muted">
+                    {new Date(event.createdAt).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+            );
+          })
         )}
       </div>
 
       <div className="mt-4 rounded-2xl border border-border-color bg-background/30 p-4 text-xs text-muted flex flex-wrap gap-3 justify-between">
-        <span>{visibleSales.length} visible events</span>
-        <span>{salesData?.count ?? visibleSales.length} total matched</span>
+        <span>
+          {eventType === "sold"
+            ? visibleSales.length
+            : eventType === "listed"
+              ? visibleListed.length
+              : visibleCancelled.length} visible events
+        </span>
+        <span>
+          {eventType === "sold"
+            ? salesData?.count ?? visibleSales.length
+            : eventType === "listed"
+              ? listingsData?.count ?? visibleListed.length
+              : eventsData?.count ?? visibleCancelled.length} total matched
+        </span>
         <span>Filtered dummy mints are hidden here and on portfolio.</span>
       </div>
     </div>

@@ -176,6 +176,27 @@ func (db *Database) LogEvent(eventName, signature string, slot uint64, data JSON
 	return db.conn.Clauses(clause.OnConflict{DoNothing: true}).Create(&event).Error
 }
 
+// GetEventLogs returns raw event logs, optionally filtered by event name.
+func (db *Database) GetEventLogs(eventName string, limit, offset int) ([]EventLog, error) {
+	if db.conn == nil {
+		return []EventLog{}, nil // in-memory mode
+	}
+
+	query := db.conn.Model(&EventLog{})
+	if strings.TrimSpace(eventName) != "" {
+		query = query.Where("event_name = ?", eventName)
+	}
+
+	var events []EventLog
+	err := query.
+		Order("slot DESC").
+		Order("created_at DESC").
+		Limit(limit).
+		Offset(offset).
+		Find(&events).Error
+	return events, err
+}
+
 // UpdateCheckpoint updates indexer progress
 func (db *Database) UpdateCheckpoint(lastSlot uint64, lastSignature string, totalEvents int64) error {
 	if db.conn == nil {

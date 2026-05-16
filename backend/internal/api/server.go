@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -86,6 +87,7 @@ func (a *APIServer) registerRoutes() {
 
 	// Sales history
 	a.router.GET("/sales", a.getSalesHistory)
+	a.router.GET("/events", a.getEvents)
 	a.router.GET("/buyers/:buyer/purchases", a.getBuyerPurchases)
 	a.router.GET("/sellers/:seller/sales", a.getSellerSales)
 
@@ -186,6 +188,7 @@ type storeMetadataRequest struct {
 type registerMintRequest struct {
 	MintAddress string `json:"mintAddress"`
 	OwnerWallet string `json:"ownerWallet"`
+	UtilityType string `json:"utilityType"`
 	MetadataURI string `json:"metadataUri"`
 	ImageURI    string `json:"imageUri"`
 	MintTx      string `json:"mintTx"`
@@ -517,6 +520,7 @@ func (a *APIServer) registerMint(c *gin.Context) {
 
 	req.MintAddress = strings.TrimSpace(req.MintAddress)
 	req.OwnerWallet = strings.TrimSpace(req.OwnerWallet)
+	req.UtilityType = strings.TrimSpace(req.UtilityType)
 	req.MetadataURI = strings.TrimSpace(req.MetadataURI)
 	req.ImageURI = strings.TrimSpace(req.ImageURI)
 	req.MintTx = strings.TrimSpace(req.MintTx)
@@ -560,6 +564,7 @@ func (a *APIServer) registerMint(c *gin.Context) {
 	record := models.MintRegistry{
 		MintAddress:   req.MintAddress,
 		OwnerWallet:   req.OwnerWallet,
+		UtilityType:   req.UtilityType,
 		MetadataURI:   req.MetadataURI,
 		MetadataCID:   cidFromURI(req.MetadataURI),
 		ImageURI:      req.ImageURI,
@@ -632,6 +637,15 @@ type IndexerStatusResponse struct {
 	LastSignature string `json:"last_signature"`
 	TotalEvents   int64  `json:"total_events"`
 	LastUpdatedAt string `json:"last_updated_at"`
+}
+
+type EventLogResponse struct {
+	ID        uint                   `json:"id"`
+	EventName string                 `json:"eventName"`
+	Signature string                 `json:"signature"`
+	Slot      uint64                 `json:"slot"`
+	Data      map[string]interface{} `json:"data"`
+	CreatedAt string                 `json:"createdAt"`
 }
 
 func (a *APIServer) scanRecovery(c *gin.Context) {
@@ -936,10 +950,15 @@ func (a *APIServer) getStats(c *gin.Context) {
 // GET /listings - All active listings
 func (a *APIServer) getListings(c *gin.Context) {
 	limit, offset := parsePagination(c)
+	utilityType := strings.ToLower(strings.TrimSpace(c.Query("type")))
+	sortMode := strings.ToLower(strings.TrimSpace(c.Query("sort")))
+	if sortMode == "" {
+		sortMode = "recent"
+	}
 
-	listings, err := a.db.GetActiveListings(limit, offset)
+	listings, err := a.db.GetAllActiveListings()
 	if err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+		c.JSON(500, gin.H{"error": fmt.Sprintf("failed to fetch active listings: %v", err)})
 		return
 	}
 
@@ -967,9 +986,51 @@ func (a *APIServer) getListings(c *gin.Context) {
 		}(listing)
 	}
 
+	filteredListings := make([]ListingResponse, 0, len(enrichedListings))
+	for _, listing := range enrichedListings {
+		listingType := strings.ToLower(strings.TrimSpace(listing.NFT.UtilityType))
+		if utilityType != "" && utilityType != "all" && listingType != utilityType {
+			continue
+		}
+		filteredListings = append(filteredListings, listing)
+	}
+
+	switch sortMode {
+	case "price_asc":
+		sort.SliceStable(filteredListings, func(i, j int) bool {
+			if filteredListings[i].Price == filteredListings[j].Price {
+				return filteredListings[i].CreatedAt > filteredListings[j].CreatedAt
+			}
+			return filteredListings[i].Price < filteredListings[j].Price
+		})
+	case "price_desc":
+		sort.SliceStable(filteredListings, func(i, j int) bool {
+			if filteredListings[i].Price == filteredListings[j].Price {
+				return filteredListings[i].CreatedAt > filteredListings[j].CreatedAt
+			}
+			return filteredListings[i].Price > filteredListings[j].Price
+		})
+	default:
+		sort.SliceStable(filteredListings, func(i, j int) bool {
+			return filteredListings[i].CreatedAt > filteredListings[j].CreatedAt
+		})
+	}
+
+	total := len(filteredListings)
+	start := offset
+	if start > total {
+		start = total
+	}
+	end := start + limit
+	if end > total {
+		end = total
+	}
+	pagedListings := filteredListings[start:end]
+
 	c.JSON(200, gin.H{
-		"listings": enrichedListings,
-		"count":    len(enrichedListings),
+		"listings": pagedListings,
+		"count":    len(pagedListings),
+		"total":    total,
 	})
 }
 
@@ -1106,6 +1167,38 @@ func (a *APIServer) getSalesHistory(c *gin.Context) {
 	c.JSON(200, gin.H{
 		"sales": sales,
 		"count": len(sales),
+	})
+}
+
+// GET /events - raw indexed event logs (listed/sold/cancelled/minted)
+func (a *APIServer) getEvents(c *gin.Context) {
+	limit, offset := parsePagination(c)
+	eventName := strings.TrimSpace(c.Query("event_name"))
+	if eventName == "" {
+		eventName = strings.TrimSpace(c.Query("event_type"))
+	}
+
+	events, err := a.db.GetEventLogs(eventName, limit, offset)
+	if err != nil {
+		c.JSON(500, gin.H{"error": err.Error()})
+		return
+	}
+
+	resp := make([]EventLogResponse, 0, len(events))
+	for _, event := range events {
+		resp = append(resp, EventLogResponse{
+			ID:        event.ID,
+			EventName: event.EventName,
+			Signature: event.Signature,
+			Slot:      event.Slot,
+			Data:      map[string]interface{}(event.Data),
+			CreatedAt: event.CreatedAt.Format(time.RFC3339),
+		})
+	}
+
+	c.JSON(200, gin.H{
+		"events": resp,
+		"count":  len(resp),
 	})
 }
 
@@ -1907,6 +2000,12 @@ func (a *APIServer) enrichListing(listing models.NFTListing) ListingResponse {
 		Attributes:  map[string]interface{}{},
 		CreatedAt:   listing.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:   listing.UpdatedAt.Format(time.RFC3339),
+	}
+
+	if registry, err := a.db.GetMintRegistry(listing.Mint); err == nil && registry != nil {
+		if utilityType := strings.TrimSpace(registry.UtilityType); utilityType != "" {
+			response.NFT.UtilityType = utilityType
+		}
 	}
 
 	// Fetch Metaplex metadata to enhance response with real on-chain data

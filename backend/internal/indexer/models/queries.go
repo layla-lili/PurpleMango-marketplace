@@ -18,6 +18,20 @@ func (db *Database) GetActiveListings(limit int, offset int) ([]NFTListing, erro
 	return listings, err
 }
 
+// GetAllActiveListings returns all active listings without pagination.
+func (db *Database) GetAllActiveListings() ([]NFTListing, error) {
+	if db.conn == nil {
+		return []NFTListing{}, nil // in-memory mode
+	}
+
+	var listings []NFTListing
+	err := db.conn.
+		Where("active = ?", true).
+		Order("listed_at DESC").
+		Find(&listings).Error
+	return listings, err
+}
+
 // GetListingByMint returns a specific listing by mint address
 func (db *Database) GetListingByMint(mint string) (*NFTListing, error) {
 	if db.conn == nil {
