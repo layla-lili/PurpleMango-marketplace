@@ -20,6 +20,9 @@ type GeneratedImage = {
   prompt: string;
   image: string;
   source: string;
+  warning?: string;
+  retryAfterSeconds?: number;
+  retry_after_seconds?: number;
 };
 
 type GeneratedMetadata = {
@@ -87,10 +90,12 @@ export default function AIWeightedMintPage() {
   const [storedMetadataUri, setStoredMetadataUri] = useState<string | null>(
     null,
   );
+  const [isHydrated, setIsHydrated] = useState(false);
   const [busy, setBusy] = useState<"idle" | "image" | "metadata" | "mint">(
     "idle",
   );
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const statusTone = aiHealth?.available ? "text-success" : "text-secondary";
   const statusLabel = aiHealth?.available
@@ -103,6 +108,8 @@ export default function AIWeightedMintPage() {
   );
 
   useEffect(() => {
+    setIsHydrated(true);
+
     return () => {
       if (redirectTimerRef.current) {
         clearTimeout(redirectTimerRef.current);
@@ -113,10 +120,18 @@ export default function AIWeightedMintPage() {
   const handleGenerateImage = async () => {
     setBusy("image");
     setError("");
+    setNotice("");
     try {
       const result = (await api.generateImage(prompt)) as GeneratedImage;
       setImageResult(result);
       setMetadataResult(null);
+
+      const retryAfter =
+        result.retryAfterSeconds ?? result.retry_after_seconds ?? 0;
+      if (result.warning) {
+        const suffix = retryAfter > 0 ? ` (retry in ~${retryAfter}s)` : "";
+        setNotice(`${result.warning}${suffix}`);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to generate image.",
@@ -316,7 +331,9 @@ export default function AIWeightedMintPage() {
             <button
               type="button"
               onClick={handleGenerateMetadata}
-              disabled={!canGenerateMetadata || busy === "metadata"}
+              disabled={
+                !isHydrated || !canGenerateMetadata || busy === "metadata"
+              }
               className="rounded-full bg-secondary px-5 py-3 font-bold text-background transition-colors hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy === "metadata"
@@ -328,6 +345,12 @@ export default function AIWeightedMintPage() {
           {error ? (
             <div className="mt-6 rounded-2xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger">
               {error}
+            </div>
+          ) : null}
+
+          {notice ? (
+            <div className="mt-4 rounded-2xl border border-secondary/40 bg-secondary/10 p-4 text-sm text-secondary">
+              {notice}
             </div>
           ) : null}
 
@@ -396,6 +419,7 @@ export default function AIWeightedMintPage() {
               type="button"
               onClick={handleMint}
               disabled={
+                !isHydrated ||
                 !metadataResult?.metadata?.name ||
                 !wallet.connected ||
                 busy === "mint"

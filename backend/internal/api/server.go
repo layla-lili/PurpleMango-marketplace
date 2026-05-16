@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/ioutil"
+	"math/rand"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -195,6 +196,29 @@ type registerMintRequest struct {
 	Status      string `json:"status,omitempty"`
 }
 
+type imageGenerationResult struct {
+	Image             string
+	Source            string
+	Warning           string
+	RetryAfterSeconds int
+}
+
+type imageServiceError struct {
+	StatusCode int
+	Provider   string
+	Body       string
+}
+
+func (e *imageServiceError) Error() string {
+	if e == nil {
+		return "image service error"
+	}
+	if e.Body != "" {
+		return fmt.Sprintf("%s returned status %d: %s", e.Provider, e.StatusCode, e.Body)
+	}
+	return fmt.Sprintf("%s returned status %d", e.Provider, e.StatusCode)
+}
+
 // NFT metadata response
 type NFTMetadata struct {
 	Mint               string                 `json:"mint"`
@@ -237,17 +261,26 @@ func (a *APIServer) generateImage(c *gin.Context) {
 		return
 	}
 
-	image, source, err := generateAIImage(req.Prompt)
+	result, err := generateAIImage(req.Prompt)
 	if err != nil {
 		c.JSON(500, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(200, gin.H{
+	payload := gin.H{
 		"prompt": req.Prompt,
-		"image":  image,
-		"source": source,
-	})
+		"image":  result.Image,
+		"source": result.Source,
+	}
+
+	if result.Warning != "" {
+		payload["warning"] = result.Warning
+	}
+	if result.RetryAfterSeconds > 0 {
+		payload["retry_after_seconds"] = result.RetryAfterSeconds
+	}
+
+	c.JSON(200, payload)
 }
 
 func (a *APIServer) generateMetadata(c *gin.Context) {
@@ -1342,12 +1375,106 @@ func ollamaModel() string {
 	return model
 }
 
-func generateAIImage(prompt string) (string, string, error) {
-	if image, err := fetchGeneratedImage(prompt); err == nil && image != "" {
-		return image, "image-service", nil
+func generateAIImage(prompt string) (imageGenerationResult, error) {
+	const pollinationsAttempts = 3
+	const secondaryAttempts = 2
+
+	var primaryErr error
+	var secondaryErr error
+
+	// Try Pollinations with enhanced prompt and retry for transient failures.
+	enhanced := enhancePrompt(prompt)
+	if image, err := fetchGeneratedImageWithRetry(imageGenerationTemplate(), enhanced, pollinationsAttempts, "pollinations"); err == nil && image != "" {
+		return imageGenerationResult{
+			Image:  image,
+			Source: "image-service",
+		}, nil
+	} else {
+		primaryErr = err
 	}
 
-	return svgDataURL(prompt), "fallback-svg", nil
+	// Optional second provider fallback via env template.
+	if secondaryTemplate := imageGenerationSecondaryTemplate(); secondaryTemplate != "" {
+		if image, err := fetchGeneratedImageWithRetry(secondaryTemplate, enhanced, secondaryAttempts, "secondary-image-service"); err == nil && image != "" {
+			return imageGenerationResult{
+				Image:  image,
+				Source: "secondary-image-service",
+			}, nil
+		} else {
+			secondaryErr = err
+		}
+	}
+
+	warning := "Primary image provider unavailable; using fallback artwork."
+	retryAfter := 0
+	if isRateLimitedImageErr(primaryErr) || isRateLimitedImageErr(secondaryErr) {
+		warning = "Image provider is rate-limited right now. Wait 30-60 seconds, then try again."
+		retryAfter = 45
+	}
+
+	// Fallback to SVG with original prompt.
+	return imageGenerationResult{
+		Image:             svgDataURL(prompt),
+		Source:            "fallback-svg",
+		Warning:           warning,
+		RetryAfterSeconds: retryAfter,
+	}, nil
+}
+
+func isRateLimitedImageErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	serviceErr, ok := err.(*imageServiceError)
+	if !ok {
+		return false
+	}
+	return serviceErr.StatusCode == 402 || serviceErr.StatusCode == 429
+}
+
+func isRetryableImageErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	serviceErr, ok := err.(*imageServiceError)
+	if !ok {
+		// Network / other transient errors are retried.
+		return true
+	}
+	if serviceErr.StatusCode == 402 || serviceErr.StatusCode == 429 {
+		return true
+	}
+	if serviceErr.StatusCode >= 500 {
+		return true
+	}
+	return false
+}
+
+func fetchGeneratedImageWithRetry(template, prompt string, maxAttempts int, provider string) (string, error) {
+	if maxAttempts < 1 {
+		maxAttempts = 1
+	}
+
+	var lastErr error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		image, err := fetchGeneratedImageWithTemplate(template, prompt, provider)
+		if err == nil && image != "" {
+			return image, nil
+		}
+
+		lastErr = err
+		if attempt < maxAttempts && isRetryableImageErr(err) {
+			// Short linear backoff: 1s, 2s, ...
+			time.Sleep(time.Duration(attempt) * time.Second)
+			continue
+		}
+		break
+	}
+
+	if lastErr == nil {
+		lastErr = fmt.Errorf("image generation failed")
+	}
+	return "", lastErr
 }
 
 func generateAIMetadata(image string, prompt string) (map[string]any, string, error) {
@@ -1427,8 +1554,19 @@ func generateAIMetadata(image string, prompt string) (map[string]any, string, er
 }
 
 func fetchGeneratedImage(prompt string) (string, error) {
-	template := imageGenerationTemplate()
+	return fetchGeneratedImageWithTemplate(imageGenerationTemplate(), prompt, "pollinations")
+}
+
+func fetchGeneratedImageWithTemplate(template, prompt, provider string) (string, error) {
 	resolved := strings.ReplaceAll(template, "{prompt}", url.PathEscape(prompt))
+
+	// Add a random seed to encourage variation on regenerate
+	seed := rand.Intn(1_000_000_000)
+	if strings.Contains(resolved, "?") {
+		resolved = fmt.Sprintf("%s&seed=%d", resolved, seed)
+	} else {
+		resolved = fmt.Sprintf("%s?seed=%d", resolved, seed)
+	}
 
 	req, err := http.NewRequest(http.MethodGet, resolved, nil)
 	if err != nil {
@@ -1443,7 +1581,12 @@ func fetchGeneratedImage(prompt string) (string, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("image service returned status %d", resp.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return "", &imageServiceError{
+			StatusCode: resp.StatusCode,
+			Provider:   provider,
+			Body:       strings.TrimSpace(string(body)),
+		}
 	}
 
 	body, err := io.ReadAll(resp.Body)
@@ -1461,7 +1604,6 @@ func fetchGeneratedImage(prompt string) (string, error) {
 	return fmt.Sprintf("data:%s;base64,%s", contentType, base64.StdEncoding.EncodeToString(body)), nil
 }
 
-// fetchImageBytes handles data: URLs and remote HTTP(S) URLs, returning the bytes and content-type.
 func fetchImageBytes(uri string) ([]byte, string, error) {
 	if strings.HasPrefix(uri, "data:") {
 		// data:[<mediatype>][;base64],<data>
@@ -1621,7 +1763,26 @@ func imageGenerationTemplate() string {
 		return template
 	}
 
-	return "https://image.pollinations.ai/prompt/{prompt}?width=1024&height=1024&nologo=true"
+	// Use the higher-quality `flux` model by default and suppress logos
+	return "https://image.pollinations.ai/prompt/{prompt}?width=1024&height=1024&model=flux&nologo=true"
+}
+
+func imageGenerationSecondaryTemplate() string {
+	return strings.TrimSpace(os.Getenv("IMAGE_GENERATION_SECONDARY_URL_TEMPLATE"))
+}
+
+// enhancePrompt wraps the user's raw prompt with styling guidance to improve
+// image-generation quality (prompt engineering). Keeps empty prompts unchanged.
+func enhancePrompt(raw string) string {
+	p := strings.TrimSpace(raw)
+	if p == "" {
+		return p
+	}
+	return fmt.Sprintf("A vibrant high-quality digital art illustration of %s, featuring neon purple and bright orange accents, professional lighting, trending on ArtStation", p)
+}
+
+func init() {
+	rand.Seed(time.Now().UnixNano())
 }
 
 func callOllamaGenerate(baseURL, model, prompt string) (string, error) {

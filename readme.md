@@ -140,6 +140,20 @@ Admin endpoints (local only):
 - `/activity` — Timeline of events (listings, sales, cancellations). Uses `/events` for cancellations.
 - `/admin/recovery` — Admin tools for local recovery and reconciliation (optional to remove if you prefer resets only).
 
+## Image Generation
+
+The backend generates images via a tiered fallback system:
+
+1. **Pollinations API** (primary): Uses `https://image.pollinations.ai` with `model=flux` for high-quality Flux images. Prompt is enhanced with styling guidance ("vibrant high-quality digital art illustration of {prompt}, featuring neon purple and bright orange accents, ..."). Each request includes a random seed to encourage variation on regeneration.
+
+2. **SVG Fallback** (when Pollinations unavailable or rate-limited): Returns a professional gradient SVG with the prompt text overlaid. The SVG features Purple Mango branding and is perfect for local development and demos.
+
+**Configuration:**
+- Set `IMAGE_GENERATION_URL_TEMPLATE` to override the default Pollinations endpoint (e.g., for a self-hosted Flux/ComfyUI instance).
+- If not set, defaults to: `https://image.pollinations.ai/prompt/{prompt}?width=1024&height=1024&model=flux&nologo=true`
+
+**Rate limits:** Pollinations enforces per-IP rate limits on the free tier. If you hit limits locally (HTTP 402), deploy to a cloud server with a different IP, or set up a self-hosted Flux/ComfyUI endpoint.
+
 ## User journey (quick)
 
 1. Create a wallet (Phantom) and fund it with test SOL:
