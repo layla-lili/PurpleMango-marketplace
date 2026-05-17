@@ -1,0 +1,1049 @@
+basePath: /
+definitions:
+  api.AIHealthResponse:
+    properties:
+      image_service:
+        $ref: '#/definitions/api.AIServiceStatus'
+      ollama:
+        $ref: '#/definitions/api.AIServiceStatus'
+      secondary_image_service:
+        $ref: '#/definitions/api.AISecondaryServiceStatus'
+    type: object
+  api.AISecondaryServiceStatus:
+    properties:
+      configured:
+        type: boolean
+      provider:
+        type: string
+      url_template:
+        type: string
+    type: object
+  api.AIServiceStatus:
+    properties:
+      available:
+        type: boolean
+      base_url:
+        type: string
+      model:
+        type: string
+      url_template:
+        type: string
+    type: object
+  api.AdminCompleteRecoveryRequest:
+    properties:
+      mintTx:
+        type: string
+      newMint:
+        type: string
+      oldMint:
+        type: string
+      ownerWallet:
+        type: string
+    type: object
+  api.AdminMarkReconciledRequest:
+    properties:
+      mint:
+        description: original stale mint address
+        type: string
+    type: object
+  api.AdminSyncRequest:
+    properties:
+      staleMints:
+        description: list of mint addresses to mark as stale
+        items:
+          type: string
+        type: array
+    type: object
+  api.CompleteRecoveryResponse:
+    properties:
+      listing:
+        $ref: '#/definitions/models.NFTListing'
+      message:
+        type: string
+      mintTx:
+        type: string
+      newMint:
+        type: string
+      oldMint:
+        type: string
+      status:
+        type: string
+    type: object
+  api.EventLogResponse:
+    properties:
+      createdAt:
+        type: string
+      data:
+        additionalProperties: true
+        type: object
+      eventName:
+        type: string
+      id:
+        type: integer
+      signature:
+        type: string
+      slot:
+        type: integer
+    type: object
+  api.EventsResponse:
+    properties:
+      count:
+        type: integer
+      events:
+        items:
+          $ref: '#/definitions/api.EventLogResponse'
+        type: array
+    type: object
+  api.GenerateMetadataResponse:
+    properties:
+      metadata:
+        additionalProperties: {}
+        type: object
+      source:
+        type: string
+    type: object
+  api.GenericStatusResponse:
+    properties:
+      message:
+        type: string
+      status:
+        type: string
+    type: object
+  api.HealthResponse:
+    properties:
+      status:
+        type: string
+    type: object
+  api.ImageGenerationResponse:
+    properties:
+      image:
+        type: string
+      prompt:
+        type: string
+      retry_after_seconds:
+        type: integer
+      source:
+        type: string
+      warning:
+        type: string
+    type: object
+  api.IndexerStatusResponse:
+    properties:
+      health:
+        type: string
+      last_signature:
+        type: string
+      last_slot:
+        type: integer
+      last_updated_at:
+        type: string
+      status:
+        type: string
+      total_events:
+        type: integer
+    type: object
+  api.ListResponse:
+    properties:
+      count:
+        type: integer
+      listings:
+        items:
+          $ref: '#/definitions/api.ListingResponse'
+        type: array
+      total:
+        type: integer
+    type: object
+  api.ListingResponse:
+    properties:
+      active:
+        type: boolean
+      createdAt:
+        type: string
+      id:
+        type: integer
+      mint:
+        type: string
+      nft:
+        $ref: '#/definitions/api.NFTMetadata'
+      price:
+        type: integer
+      seller:
+        type: string
+      signature:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  api.MarkReconciledResponse:
+    properties:
+      mint:
+        type: string
+      result:
+        type: string
+      status:
+        type: string
+    type: object
+  api.MintRegistryResponse:
+    properties:
+      imageCid:
+        type: string
+      imageUri:
+        type: string
+      message:
+        type: string
+      metadataCid:
+        type: string
+      metadataResolved:
+        type: boolean
+      metadataUri:
+        type: string
+      mintAddress:
+        type: string
+      ok:
+        type: boolean
+      recoverability:
+        type: string
+      status:
+        type: string
+    type: object
+  api.NFTMetadata:
+    properties:
+      attributes:
+        additionalProperties: true
+        type: object
+      createdAt:
+        type: string
+      creator:
+        type: string
+      description:
+        type: string
+      image:
+        type: string
+      mint:
+        type: string
+      name:
+        type: string
+      owner:
+        type: string
+      royaltyBasisPoints:
+        type: integer
+      symbol:
+        type: string
+      updatedAt:
+        type: string
+      utilityType:
+        type: string
+    type: object
+  api.NFTOverviewResponse:
+    properties:
+      current_seller: {}
+      is_listed:
+        type: boolean
+      listing:
+        $ref: '#/definitions/api.ListingResponse'
+      mint:
+        type: string
+      sales:
+        items:
+          $ref: '#/definitions/models.NFTSale'
+        type: array
+      sales_count:
+        type: integer
+    type: object
+  api.PortfolioResponse:
+    properties:
+      active_listings:
+        items:
+          $ref: '#/definitions/api.ListingResponse'
+        type: array
+      active_listings_count:
+        type: integer
+      purchases:
+        items:
+          $ref: '#/definitions/models.NFTSale'
+        type: array
+      purchases_count:
+        type: integer
+      sales:
+        items:
+          $ref: '#/definitions/models.NFTSale'
+        type: array
+      sales_count:
+        type: integer
+      total_purchased:
+        type: integer
+      total_sold:
+        type: integer
+      wallet:
+        type: string
+    type: object
+  api.ReconcileStatusResponse:
+    properties:
+      listings:
+        items:
+          $ref: '#/definitions/models.NFTListing'
+        type: array
+      needing_reconcile:
+        type: integer
+      status:
+        type: string
+    type: object
+  api.RecoveryScanResponse:
+    properties:
+      message:
+        type: string
+      scanned_count:
+        type: integer
+      stale_count:
+        type: integer
+      stale_mints:
+        items:
+          type: string
+        type: array
+      status:
+        type: string
+    type: object
+  api.SalesResponse:
+    properties:
+      count:
+        type: integer
+      sales:
+        items:
+          $ref: '#/definitions/models.NFTSale'
+        type: array
+    type: object
+  api.StatsResponse:
+    properties:
+      active_listings:
+        type: integer
+      total_sales:
+        type: integer
+      total_volume:
+        type: integer
+    type: object
+  api.StoreMetadataResponse:
+    properties:
+      gateway_url:
+        type: string
+      id:
+        type: string
+      storage:
+        type: string
+      uri:
+        type: string
+    type: object
+  api.SyncReconciliationResponse:
+    properties:
+      message:
+        type: string
+      mints_reconciled:
+        items:
+          type: string
+        type: array
+      stale_count:
+        type: integer
+      status:
+        type: string
+    type: object
+  api.generateImageRequest:
+    properties:
+      prompt:
+        type: string
+    type: object
+  api.generateMetadataRequest:
+    properties:
+      image:
+        type: string
+      prompt:
+        type: string
+    type: object
+  api.registerMintRequest:
+    properties:
+      imageUri:
+        type: string
+      metadataUri:
+        type: string
+      mintAddress:
+        type: string
+      mintTx:
+        type: string
+      ownerWallet:
+        type: string
+      status:
+        type: string
+      utilityType:
+        type: string
+    type: object
+  api.storeMetadataRequest:
+    properties:
+      metadata:
+        additionalProperties: {}
+        type: object
+    type: object
+  models.MintRegistry:
+    properties:
+      createdAt:
+        type: string
+      id:
+        type: integer
+      imageCID:
+        type: string
+      imageURI:
+        type: string
+      lastMintedAt:
+        type: string
+      lastSyncedAt:
+        type: string
+      metadataCID:
+        type: string
+      metadataURI:
+        type: string
+      mintAddress:
+        type: string
+      mintTx:
+        type: string
+      ownerWallet:
+        type: string
+      recoveryNotes:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+      utilityType:
+        type: string
+    type: object
+  models.NFTListing:
+    properties:
+      active:
+        type: boolean
+      createdAt:
+        type: string
+      deletedAt:
+        type: string
+      id:
+        type: integer
+      lastSyncedAt:
+        description: when we last verified mint on-chain
+        type: string
+      listedAt:
+        type: string
+      mint:
+        type: string
+      mintStatus:
+        description: '"active" or "stale"'
+        type: string
+      needsReconcile:
+        description: flag for stale/orphaned listings
+        type: boolean
+      originalMint:
+        description: preserve old mint if reminted
+        type: string
+      price:
+        type: integer
+      seller:
+        type: string
+      signature:
+        type: string
+      slot:
+        type: integer
+      updatedAt:
+        type: string
+    type: object
+  models.NFTSale:
+    properties:
+      buyer:
+        type: string
+      createdAt:
+        type: string
+      deletedAt:
+        type: string
+      id:
+        type: integer
+      mint:
+        type: string
+      price:
+        type: integer
+      seller:
+        type: string
+      signature:
+        type: string
+      slot:
+        type: integer
+      soldAt:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: NFT marketplace API with indexer-backed listings, portfolio, sales,
+    and AI mint helpers.
+  title: NFT Marketplace API
+  version: "1.0"
+paths:
+  /admin/complete-recovery:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Recovery mapping
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.AdminCompleteRecoveryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.CompleteRecoveryResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Complete recovery remap
+      tags:
+      - admin
+  /admin/indexer-status:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.IndexerStatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Indexer status
+      tags:
+      - admin
+  /admin/mark-reconciled:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Mint to mark reconciled
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.AdminMarkReconciledRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.MarkReconciledResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Mark listing reconciled
+      tags:
+      - admin
+  /admin/reconcile-status:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.ReconcileStatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Get reconcile status
+      tags:
+      - admin
+  /admin/scan-recovery:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.RecoveryScanResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Scan for stale listings
+      tags:
+      - admin
+  /admin/sync:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Stale mint list
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.AdminSyncRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.SyncReconciliationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Sync reconciliation status
+      tags:
+      - admin
+  /ai/generate-image:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Image prompt
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.generateImageRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.ImageGenerationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Generate image from prompt
+      tags:
+      - ai
+  /ai/generate-metadata:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Image and prompt
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.generateMetadataRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.GenerateMetadataResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Generate metadata from image
+      tags:
+      - ai
+  /ai/health:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.AIHealthResponse'
+      summary: AI provider health
+      tags:
+      - ai
+  /ai/metadata/{id}:
+    get:
+      parameters:
+      - description: Metadata ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Get stored metadata blob
+      tags:
+      - ai
+  /ai/mints/{mint}:
+    get:
+      parameters:
+      - description: Mint address
+        in: path
+        name: mint
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MintRegistry'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Get mint registry record
+      tags:
+      - ai
+  /ai/register-mint:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Mint registry payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.registerMintRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.MintRegistryResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Register minted NFT record
+      tags:
+      - ai
+  /ai/store-metadata:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Metadata payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.storeMetadataRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.StoreMetadataResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Store NFT metadata
+      tags:
+      - ai
+  /buyers/{buyer}/purchases:
+    get:
+      parameters:
+      - description: Buyer wallet
+        in: path
+        name: buyer
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.SalesResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Buyer purchase history
+      tags:
+      - sales
+  /events:
+    get:
+      parameters:
+      - description: Event name
+        in: query
+        name: event_name
+        type: string
+      - description: Limit
+        in: query
+        name: limit
+        type: integer
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.EventsResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Indexed event logs
+      tags:
+      - events
+  /health:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.HealthResponse'
+      summary: Health check
+      tags:
+      - system
+  /listings:
+    get:
+      parameters:
+      - description: Limit
+        in: query
+        name: limit
+        type: integer
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      - description: Utility type
+        in: query
+        name: type
+        type: string
+      - description: Sort mode
+        in: query
+        name: sort
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.ListResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: List active listings
+      tags:
+      - listings
+  /listings/{mint}:
+    get:
+      parameters:
+      - description: Mint address
+        in: path
+        name: mint
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.ListingResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Get listing by mint
+      tags:
+      - listings
+  /nfts/{mint}:
+    get:
+      parameters:
+      - description: Mint address
+        in: path
+        name: mint
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.NFTOverviewResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Get NFT overview
+      tags:
+      - nfts
+  /portfolio/{wallet}:
+    get:
+      parameters:
+      - description: Wallet address
+        in: path
+        name: wallet
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.PortfolioResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Wallet portfolio overview
+      tags:
+      - portfolio
+  /sales:
+    get:
+      parameters:
+      - description: Limit
+        in: query
+        name: limit
+        type: integer
+      - description: Offset
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.SalesResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Sales history
+      tags:
+      - sales
+  /sellers/{seller}/listings:
+    get:
+      parameters:
+      - description: Seller wallet
+        in: path
+        name: seller
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.ListResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Seller active listings
+      tags:
+      - listings
+  /sellers/{seller}/sales:
+    get:
+      parameters:
+      - description: Seller wallet
+        in: path
+        name: seller
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.SalesResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Seller sales history
+      tags:
+      - sales
+  /stats:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.StatsResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/api.GenericStatusResponse'
+      summary: Marketplace stats
+      tags:
+      - marketplace
+schemes:
+- http
+swagger: "2.0"

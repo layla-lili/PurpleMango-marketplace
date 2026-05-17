@@ -16,6 +16,12 @@ import (
 
 // import _ "github.com/joho/godotenv/autoload"
 
+// @title NFT Marketplace API
+// @version 1.0
+// @description NFT marketplace API with indexer-backed listings, portfolio, sales, and AI mint helpers.
+// @BasePath /
+// @schemes http
+
 func main() {
 	// Try loading .env from the root directory first, fallback to current dir
 	err := godotenv.Load("../../.env")

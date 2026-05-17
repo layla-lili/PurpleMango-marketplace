@@ -109,6 +109,16 @@ PINATA_JWT=...
 - Indexer: connects to Solana RPC + WS, decodes Anchor events, and persists to Postgres. Handlers write `NFTListed`, `NFTSold`, `ListingCancelled`, `NFTMinted` to DB and also log raw `EventLog` entries.
 - API server: exposes endpoints used by the frontend (Examples below). It enriches listings with NFT metadata and serves aggregated stats.
 
+## API Documentation
+
+The backend now ships with generated Swagger/OpenAPI docs via `swaggo/swag`.
+
+- Swagger UI: `http://localhost:8080/swagger/index.html`
+- Raw spec: `http://localhost:8080/swagger/doc.json`
+- Generated docs live in `backend/docs/` and are kept in sync from handler annotations in the Go API.
+
+The docs include the main marketplace routes, AI mint helpers, and admin recovery/reconciliation endpoints.
+
 Key endpoints (examples):
 
 - `GET /listings` — active listings (supports `limit`, `offset`, `type`, `sort`)
@@ -187,6 +197,8 @@ solana airdrop 2 <WALLET_PUBKEY> --url http://127.0.0.1:8899
 - Improved license enforcement + on-platform license contracts
 - Off-chain access control for `membership` NFTs
 - Swap/offer marketplace features
+- Add an FAQ modal on the NFT detail page that explains `royalty`, `utilityType`, and `attributes` to end users.
+- Make the `/admin/recovery` link optional behind a dev flag or remove it from the header.
 
 ## Contributing
 
@@ -194,13 +206,6 @@ solana airdrop 2 <WALLET_PUBKEY> --url http://127.0.0.1:8899
 - Run `make reset` only when you intend to wipe local data.
 
 ---
-
-If you want, I can:
-- Add an FAQ modal on the NFT detail page that explains `royalty`, `utilityType`, and `attributes` to end users.
-- Make the `/admin/recovery` link optional behind a dev flag or remove it from the header.
-
-Which of these would you like me to do next?
-
 
 On devnet/mainnet this is not an issue — the chain never resets
 and the indexer maintains sync automatically.

@@ -24,3 +24,32 @@ If Pinata is unavailable, switch to `local` for disk-backed metadata or `ipfs` f
 ## Local fallback
 
 When `METADATA_STORAGE_PROVIDER=auto` and no remote provider is configured, the backend writes metadata files locally and serves them back from `/ai/metadata/:id`.
+
+## AI Image Generation Providers
+
+The backend uses Pollinations as the primary provider and supports an optional secondary fallback.
+
+### Primary (default)
+
+```dotenv
+IMAGE_GENERATION_URL_TEMPLATE=https://image.pollinations.ai/prompt/{prompt}?width=1024&height=1024&model=flux&nologo=true
+```
+
+### Optional secondary (generic URL template)
+
+```dotenv
+IMAGE_GENERATION_SECONDARY_PROVIDER=template
+IMAGE_GENERATION_SECONDARY_URL_TEMPLATE=https://example.com/generate?prompt={prompt}&width=1024&height=1024
+```
+
+### Optional secondary (Hugging Face)
+
+```dotenv
+IMAGE_GENERATION_SECONDARY_PROVIDER=huggingface
+IMAGE_GENERATION_SECONDARY_URL_TEMPLATE=https://api-inference.huggingface.co/models/stabilityai/stable-diffusion-2-1
+IMAGE_GENERATION_SECONDARY_API_KEY=hf_xxx
+```
+
+Notes:
+- `IMAGE_GENERATION_SECONDARY_URL_TEMPLATE` is optional for Hugging Face mode. If omitted, the backend uses `IMAGE_GENERATION_SECONDARY_HF_MODEL` or defaults to `stabilityai/stable-diffusion-2-1`.
+- The `/ai/generate-image` response may include `warning` and `retry_after_seconds` when providers are rate-limited and fallback artwork is returned.

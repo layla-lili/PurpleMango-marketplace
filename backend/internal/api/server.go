@@ -1,6 +1,7 @@
 package api
 
 import (
+	_ "backend/docs"
 	"backend/internal/indexer/models"
 	"bytes"
 	"context"
@@ -25,6 +26,8 @@ import (
 	"github.com/gagliardetto/solana-go"
 	"github.com/gagliardetto/solana-go/rpc"
 	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 type APIServer struct {
@@ -74,6 +77,7 @@ func (a *APIServer) registerRoutes() {
 	// Health check
 	a.router.GET("/health", a.health)
 	a.router.GET("/ai/health", a.aiHealth)
+	a.router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	// Marketplace stats
 	a.router.GET("/stats", a.getStats)
@@ -113,12 +117,24 @@ func (a *APIServer) Start(addr string) error {
 }
 
 // Health check endpoint
+// health godoc
+// @Summary Health check
+// @Tags system
+// @Produce json
+// @Success 200 {object} HealthResponse
+// @Router /health [get]
 func (a *APIServer) health(c *gin.Context) {
 	c.JSON(200, gin.H{
 		"status": "ok",
 	})
 }
 
+// aiHealth godoc
+// @Summary AI provider health
+// @Tags ai
+// @Produce json
+// @Success 200 {object} AIHealthResponse
+// @Router /ai/health [get]
 func (a *APIServer) aiHealth(c *gin.Context) {
 	baseURL := ollamaBaseURL()
 	model := ollamaModel()
@@ -170,6 +186,18 @@ func (a *APIServer) aiHealth(c *gin.Context) {
 
 	result["image_service"] = gin.H{"available": imgAvailable, "url_template": imgTemplate}
 
+	secondaryTemplate := imageGenerationSecondaryTemplate()
+	secondaryProvider := imageGenerationSecondaryProvider()
+	secondaryConfigured := secondaryTemplate != ""
+	if secondaryProvider == "huggingface" {
+		secondaryConfigured = strings.TrimSpace(os.Getenv("IMAGE_GENERATION_SECONDARY_API_KEY")) != "" || strings.TrimSpace(os.Getenv("HUGGINGFACE_API_KEY")) != ""
+	}
+	result["secondary_image_service"] = gin.H{
+		"provider":     secondaryProvider,
+		"configured":   secondaryConfigured,
+		"url_template": secondaryTemplate,
+	}
+
 	c.JSON(200, result)
 }
 
@@ -201,6 +229,141 @@ type imageGenerationResult struct {
 	Source            string
 	Warning           string
 	RetryAfterSeconds int
+}
+
+type HealthResponse struct {
+	Status string `json:"status"`
+}
+
+type AIServiceStatus struct {
+	Available   bool   `json:"available"`
+	BaseURL     string `json:"base_url,omitempty"`
+	Model       string `json:"model,omitempty"`
+	URLTemplate string `json:"url_template,omitempty"`
+}
+
+type AISecondaryServiceStatus struct {
+	Provider    string `json:"provider"`
+	Configured  bool   `json:"configured"`
+	URLTemplate string `json:"url_template,omitempty"`
+}
+
+type AIHealthResponse struct {
+	Ollama                AIServiceStatus          `json:"ollama"`
+	ImageService          AIServiceStatus          `json:"image_service"`
+	SecondaryImageService AISecondaryServiceStatus `json:"secondary_image_service"`
+}
+
+type ImageGenerationResponse struct {
+	Prompt            string `json:"prompt"`
+	Image             string `json:"image"`
+	Source            string `json:"source"`
+	Warning           string `json:"warning,omitempty"`
+	RetryAfterSeconds int    `json:"retry_after_seconds,omitempty"`
+}
+
+type GenerateMetadataResponse struct {
+	Metadata map[string]any `json:"metadata"`
+	Source   string         `json:"source"`
+}
+
+type StoreMetadataResponse struct {
+	ID         string `json:"id"`
+	URI        string `json:"uri"`
+	GatewayURL string `json:"gateway_url,omitempty"`
+	Storage    string `json:"storage"`
+}
+
+type MintRegistryResponse struct {
+	OK               bool   `json:"ok"`
+	MintAddress      string `json:"mintAddress"`
+	MetadataURI      string `json:"metadataUri"`
+	MetadataCID      string `json:"metadataCid,omitempty"`
+	ImageURI         string `json:"imageUri"`
+	ImageCID         string `json:"imageCid,omitempty"`
+	Status           string `json:"status"`
+	Recoverability   string `json:"recoverability"`
+	MetadataResolved bool   `json:"metadataResolved"`
+	Message          string `json:"message"`
+}
+
+type GenericStatusResponse struct {
+	Status  string `json:"status,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+type RecoveryScanResponse struct {
+	Status       string   `json:"status"`
+	ScannedCount int      `json:"scanned_count"`
+	StaleCount   int      `json:"stale_count"`
+	StaleMints   []string `json:"stale_mints"`
+	Message      string   `json:"message"`
+}
+
+type SyncReconciliationResponse struct {
+	Status          string   `json:"status"`
+	StaleCount      int      `json:"stale_count"`
+	MintsReconciled []string `json:"mints_reconciled"`
+	Message         string   `json:"message"`
+}
+
+type ReconcileStatusResponse struct {
+	Status           string              `json:"status"`
+	NeedingReconcile int                 `json:"needing_reconcile"`
+	Listings         []models.NFTListing `json:"listings"`
+}
+
+type MarkReconciledResponse struct {
+	Status string `json:"status"`
+	Mint   string `json:"mint"`
+	Result string `json:"result"`
+}
+
+type CompleteRecoveryResponse struct {
+	Status  string             `json:"status"`
+	OldMint string             `json:"oldMint"`
+	NewMint string             `json:"newMint"`
+	MintTx  string             `json:"mintTx"`
+	Listing *models.NFTListing `json:"listing,omitempty"`
+	Message string             `json:"message"`
+}
+
+type StatsResponse struct {
+	ActiveListings int64  `json:"active_listings"`
+	TotalSales     int64  `json:"total_sales"`
+	TotalVolume    uint64 `json:"total_volume"`
+}
+
+type ListResponse struct {
+	Count    int               `json:"count"`
+	Total    int               `json:"total,omitempty"`
+	Listings []ListingResponse `json:"listings,omitempty"`
+}
+
+type SalesResponse struct {
+	Sales []models.NFTSale `json:"sales"`
+	Count int              `json:"count"`
+}
+
+type NFTOverviewResponse struct {
+	Mint          string           `json:"mint"`
+	Listing       *ListingResponse `json:"listing,omitempty"`
+	Sales         []models.NFTSale `json:"sales,omitempty"`
+	SalesCount    int              `json:"sales_count"`
+	IsListed      bool             `json:"is_listed"`
+	CurrentSeller any              `json:"current_seller,omitempty"`
+}
+
+type PortfolioResponse struct {
+	Wallet              string            `json:"wallet"`
+	ActiveListings      []ListingResponse `json:"active_listings"`
+	Purchases           []models.NFTSale  `json:"purchases"`
+	Sales               []models.NFTSale  `json:"sales"`
+	ActiveListingsCount int               `json:"active_listings_count"`
+	PurchasesCount      int               `json:"purchases_count"`
+	SalesCount          int               `json:"sales_count"`
+	TotalPurchased      uint64            `json:"total_purchased"`
+	TotalSold           uint64            `json:"total_sold"`
 }
 
 type imageServiceError struct {
@@ -248,6 +411,16 @@ type ListingResponse struct {
 	NFT       *NFTMetadata `json:"nft"`
 }
 
+// generateImage godoc
+// @Summary Generate image from prompt
+// @Tags ai
+// @Accept json
+// @Produce json
+// @Param request body generateImageRequest true "Image prompt"
+// @Success 200 {object} ImageGenerationResponse
+// @Failure 400 {object} GenericStatusResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /ai/generate-image [post]
 func (a *APIServer) generateImage(c *gin.Context) {
 	var req generateImageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -267,6 +440,14 @@ func (a *APIServer) generateImage(c *gin.Context) {
 		return
 	}
 
+	fmt.Printf("[ai-image] final source=%s warning=%t retry_after=%d prompt=%q ip=%s\n",
+		result.Source,
+		result.Warning != "",
+		result.RetryAfterSeconds,
+		summarizePromptForLog(req.Prompt),
+		c.ClientIP(),
+	)
+
 	payload := gin.H{
 		"prompt": req.Prompt,
 		"image":  result.Image,
@@ -283,6 +464,16 @@ func (a *APIServer) generateImage(c *gin.Context) {
 	c.JSON(200, payload)
 }
 
+// generateMetadata godoc
+// @Summary Generate metadata from image
+// @Tags ai
+// @Accept json
+// @Produce json
+// @Param request body generateMetadataRequest true "Image and prompt"
+// @Success 200 {object} GenerateMetadataResponse
+// @Failure 400 {object} GenericStatusResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /ai/generate-metadata [post]
 func (a *APIServer) generateMetadata(c *gin.Context) {
 	var req generateMetadataRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -308,6 +499,16 @@ func (a *APIServer) generateMetadata(c *gin.Context) {
 	})
 }
 
+// storeMetadata godoc
+// @Summary Store NFT metadata
+// @Tags ai
+// @Accept json
+// @Produce json
+// @Param request body storeMetadataRequest true "Metadata payload"
+// @Success 200 {object} StoreMetadataResponse
+// @Failure 400 {object} GenericStatusResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /ai/store-metadata [post]
 func (a *APIServer) storeMetadata(c *gin.Context) {
 	var req storeMetadataRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -521,6 +722,14 @@ func uploadToPinata(jwt, filename string, data []byte) (string, error) {
 	return "", fmt.Errorf("pinata upload response missing cid")
 }
 
+// getStoredMetadata godoc
+// @Summary Get stored metadata blob
+// @Tags ai
+// @Produce json
+// @Param id path string true "Metadata ID"
+// @Success 200 {string} string
+// @Failure 404 {object} GenericStatusResponse
+// @Router /ai/metadata/{id} [get]
 func (a *APIServer) getStoredMetadata(c *gin.Context) {
 	id := c.Param("id")
 	a.metadataMu.RLock()
@@ -544,6 +753,16 @@ func (a *APIServer) getStoredMetadata(c *gin.Context) {
 
 }
 
+// registerMint godoc
+// @Summary Register minted NFT record
+// @Tags ai
+// @Accept json
+// @Produce json
+// @Param request body registerMintRequest true "Mint registry payload"
+// @Success 200 {object} MintRegistryResponse
+// @Failure 400 {object} GenericStatusResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /ai/register-mint [post]
 func (a *APIServer) registerMint(c *gin.Context) {
 	var req registerMintRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -626,6 +845,14 @@ func (a *APIServer) registerMint(c *gin.Context) {
 	})
 }
 
+// getMintRecord godoc
+// @Summary Get mint registry record
+// @Tags ai
+// @Produce json
+// @Param mint path string true "Mint address"
+// @Success 200 {object} models.MintRegistry
+// @Failure 404 {object} GenericStatusResponse
+// @Router /ai/mints/{mint} [get]
 func (a *APIServer) getMintRecord(c *gin.Context) {
 	mint := strings.TrimSpace(c.Param("mint"))
 	if mint == "" {
@@ -681,6 +908,18 @@ type EventLogResponse struct {
 	CreatedAt string                 `json:"createdAt"`
 }
 
+type EventsResponse struct {
+	Events []EventLogResponse `json:"events"`
+	Count  int                `json:"count"`
+}
+
+// scanRecovery godoc
+// @Summary Scan for stale listings
+// @Tags admin
+// @Produce json
+// @Success 200 {object} RecoveryScanResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /admin/scan-recovery [post]
 func (a *APIServer) scanRecovery(c *gin.Context) {
 	listings, err := a.db.GetActiveListings(10000, 0)
 	if err != nil {
@@ -780,6 +1019,16 @@ func mintExistsOnChain(ctx context.Context, rpcURL, mint string) (bool, error) {
 	return decoded.Result.Value != nil && string(*decoded.Result.Value) != "null", nil
 }
 
+// completeRecovery godoc
+// @Summary Complete recovery remap
+// @Tags admin
+// @Accept json
+// @Produce json
+// @Param request body AdminCompleteRecoveryRequest true "Recovery mapping"
+// @Success 200 {object} CompleteRecoveryResponse
+// @Failure 400 {object} GenericStatusResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /admin/complete-recovery [post]
 func (a *APIServer) completeRecovery(c *gin.Context) {
 	var req AdminCompleteRecoveryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -845,6 +1094,16 @@ func (a *APIServer) completeRecovery(c *gin.Context) {
 
 // syncReconciliation marks listings as stale if their on-chain mints no longer exist.
 // This is called after chain resets to reconcile the DB with chain state.
+// syncReconciliation godoc
+// @Summary Sync reconciliation status
+// @Tags admin
+// @Accept json
+// @Produce json
+// @Param request body AdminSyncRequest true "Stale mint list"
+// @Success 200 {object} SyncReconciliationResponse
+// @Failure 400 {object} GenericStatusResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /admin/sync [post]
 func (a *APIServer) syncReconciliation(c *gin.Context) {
 	var req AdminSyncRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -877,6 +1136,13 @@ func (a *APIServer) syncReconciliation(c *gin.Context) {
 }
 
 // getReconcileStatus returns all listings currently needing reconciliation.
+// getReconcileStatus godoc
+// @Summary Get reconcile status
+// @Tags admin
+// @Produce json
+// @Success 200 {object} ReconcileStatusResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /admin/reconcile-status [get]
 func (a *APIServer) getReconcileStatus(c *gin.Context) {
 	listings, err := a.db.GetListingsNeedingReconcile()
 	if err != nil {
@@ -894,6 +1160,16 @@ func (a *APIServer) getReconcileStatus(c *gin.Context) {
 }
 
 // markReconciled marks a specific listing as reconciled (reminted to new address).
+// markReconciled godoc
+// @Summary Mark listing reconciled
+// @Tags admin
+// @Accept json
+// @Produce json
+// @Param request body AdminMarkReconciledRequest true "Mint to mark reconciled"
+// @Success 200 {object} MarkReconciledResponse
+// @Failure 400 {object} GenericStatusResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /admin/mark-reconciled [post]
 func (a *APIServer) markReconciled(c *gin.Context) {
 	var req AdminMarkReconciledRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -919,6 +1195,13 @@ func (a *APIServer) markReconciled(c *gin.Context) {
 	})
 }
 
+// getIndexerStatus godoc
+// @Summary Indexer status
+// @Tags admin
+// @Produce json
+// @Success 200 {object} IndexerStatusResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /admin/indexer-status [get]
 func (a *APIServer) getIndexerStatus(c *gin.Context) {
 	conn := a.db.GetConn()
 	if conn == nil {
@@ -966,6 +1249,13 @@ func (a *APIServer) getIndexerStatus(c *gin.Context) {
 }
 
 // GET /stats - Marketplace statistics
+// getStats godoc
+// @Summary Marketplace stats
+// @Tags marketplace
+// @Produce json
+// @Success 200 {object} StatsResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /stats [get]
 func (a *APIServer) getStats(c *gin.Context) {
 	stats, err := a.db.GetStats()
 	if err != nil {
@@ -981,6 +1271,17 @@ func (a *APIServer) getStats(c *gin.Context) {
 }
 
 // GET /listings - All active listings
+// getListings godoc
+// @Summary List active listings
+// @Tags listings
+// @Produce json
+// @Param limit query int false "Limit"
+// @Param offset query int false "Offset"
+// @Param type query string false "Utility type"
+// @Param sort query string false "Sort mode"
+// @Success 200 {object} ListResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /listings [get]
 func (a *APIServer) getListings(c *gin.Context) {
 	limit, offset := parsePagination(c)
 	utilityType := strings.ToLower(strings.TrimSpace(c.Query("type")))
@@ -1068,6 +1369,15 @@ func (a *APIServer) getListings(c *gin.Context) {
 }
 
 // GET /listings/:mint - Specific listing
+// getListing godoc
+// @Summary Get listing by mint
+// @Tags listings
+// @Produce json
+// @Param mint path string true "Mint address"
+// @Success 200 {object} ListingResponse
+// @Failure 404 {object} GenericStatusResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /listings/{mint} [get]
 func (a *APIServer) getListing(c *gin.Context) {
 	mint := c.Param("mint")
 
@@ -1104,6 +1414,15 @@ func (a *APIServer) getListing(c *gin.Context) {
 }
 
 // GET /nfts/:mint - Current listing plus sales history for a mint
+// getNFT godoc
+// @Summary Get NFT overview
+// @Tags nfts
+// @Produce json
+// @Param mint path string true "Mint address"
+// @Success 200 {object} NFTOverviewResponse
+// @Failure 404 {object} GenericStatusResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /nfts/{mint} [get]
 func (a *APIServer) getNFT(c *gin.Context) {
 	mint := c.Param("mint")
 
@@ -1147,6 +1466,14 @@ func (a *APIServer) getNFT(c *gin.Context) {
 }
 
 // GET /sellers/:seller/listings - Seller's active listings
+// getSellerListings godoc
+// @Summary Seller active listings
+// @Tags listings
+// @Produce json
+// @Param seller path string true "Seller wallet"
+// @Success 200 {object} ListResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /sellers/{seller}/listings [get]
 func (a *APIServer) getSellerListings(c *gin.Context) {
 	seller := c.Param("seller")
 	limit, offset := parsePagination(c)
@@ -1188,6 +1515,15 @@ func (a *APIServer) getSellerListings(c *gin.Context) {
 }
 
 // GET /sales - Sales history
+// getSalesHistory godoc
+// @Summary Sales history
+// @Tags sales
+// @Produce json
+// @Param limit query int false "Limit"
+// @Param offset query int false "Offset"
+// @Success 200 {object} SalesResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /sales [get]
 func (a *APIServer) getSalesHistory(c *gin.Context) {
 	limit, offset := parsePagination(c)
 
@@ -1204,6 +1540,16 @@ func (a *APIServer) getSalesHistory(c *gin.Context) {
 }
 
 // GET /events - raw indexed event logs (listed/sold/cancelled/minted)
+// getEvents godoc
+// @Summary Indexed event logs
+// @Tags events
+// @Produce json
+// @Param event_name query string false "Event name"
+// @Param limit query int false "Limit"
+// @Param offset query int false "Offset"
+// @Success 200 {object} EventsResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /events [get]
 func (a *APIServer) getEvents(c *gin.Context) {
 	limit, offset := parsePagination(c)
 	eventName := strings.TrimSpace(c.Query("event_name"))
@@ -1236,6 +1582,14 @@ func (a *APIServer) getEvents(c *gin.Context) {
 }
 
 // GET /buyers/:buyer/purchases - Buyer's purchase history
+// getBuyerPurchases godoc
+// @Summary Buyer purchase history
+// @Tags sales
+// @Produce json
+// @Param buyer path string true "Buyer wallet"
+// @Success 200 {object} SalesResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /buyers/{buyer}/purchases [get]
 func (a *APIServer) getBuyerPurchases(c *gin.Context) {
 	buyer := c.Param("buyer")
 	limit, offset := parsePagination(c)
@@ -1254,6 +1608,14 @@ func (a *APIServer) getBuyerPurchases(c *gin.Context) {
 }
 
 // GET /sellers/:seller/sales - Seller's sales history
+// getSellerSales godoc
+// @Summary Seller sales history
+// @Tags sales
+// @Produce json
+// @Param seller path string true "Seller wallet"
+// @Success 200 {object} SalesResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /sellers/{seller}/sales [get]
 func (a *APIServer) getSellerSales(c *gin.Context) {
 	seller := c.Param("seller")
 	limit, offset := parsePagination(c)
@@ -1272,6 +1634,14 @@ func (a *APIServer) getSellerSales(c *gin.Context) {
 }
 
 // GET /portfolio/:wallet - Combined wallet portfolio overview
+// getPortfolio godoc
+// @Summary Wallet portfolio overview
+// @Tags portfolio
+// @Produce json
+// @Param wallet path string true "Wallet address"
+// @Success 200 {object} PortfolioResponse
+// @Failure 500 {object} GenericStatusResponse
+// @Router /portfolio/{wallet} [get]
 func (a *APIServer) getPortfolio(c *gin.Context) {
 	wallet := c.Param("wallet")
 	limit, offset := parsePagination(c)
@@ -1378,6 +1748,9 @@ func ollamaModel() string {
 func generateAIImage(prompt string) (imageGenerationResult, error) {
 	const pollinationsAttempts = 3
 	const secondaryAttempts = 2
+	start := time.Now()
+
+	fmt.Printf("[ai-image] request received prompt=%q\n", summarizePromptForLog(prompt))
 
 	var primaryErr error
 	var secondaryErr error
@@ -1385,6 +1758,7 @@ func generateAIImage(prompt string) (imageGenerationResult, error) {
 	// Try Pollinations with enhanced prompt and retry for transient failures.
 	enhanced := enhancePrompt(prompt)
 	if image, err := fetchGeneratedImageWithRetry(imageGenerationTemplate(), enhanced, pollinationsAttempts, "pollinations"); err == nil && image != "" {
+		fmt.Printf("[ai-image] final source=image-service elapsed_ms=%d\n", time.Since(start).Milliseconds())
 		return imageGenerationResult{
 			Image:  image,
 			Source: "image-service",
@@ -1393,16 +1767,23 @@ func generateAIImage(prompt string) (imageGenerationResult, error) {
 		primaryErr = err
 	}
 
-	// Optional second provider fallback via env template.
-	if secondaryTemplate := imageGenerationSecondaryTemplate(); secondaryTemplate != "" {
-		if image, err := fetchGeneratedImageWithRetry(secondaryTemplate, enhanced, secondaryAttempts, "secondary-image-service"); err == nil && image != "" {
+	fmt.Printf("[ai-image] primary failed -> trying secondary (%s) reason=%q\n", imageGenerationSecondaryProvider(), summarizeImageErr(primaryErr))
+
+	// Optional second provider fallback via env template or Hugging Face provider mode.
+	if secondaryImageEnabled() {
+		secondaryTemplate := imageGenerationSecondaryTemplate()
+		if image, err := fetchGeneratedSecondaryImageWithRetry(secondaryTemplate, enhanced, secondaryAttempts, "secondary-image-service"); err == nil && image != "" {
+			fmt.Printf("[ai-image] final source=secondary-image-service provider=%s elapsed_ms=%d\n", imageGenerationSecondaryProvider(), time.Since(start).Milliseconds())
 			return imageGenerationResult{
 				Image:  image,
 				Source: "secondary-image-service",
 			}, nil
 		} else {
 			secondaryErr = err
+			fmt.Printf("[ai-image] secondary failed provider=%s reason=%q\n", imageGenerationSecondaryProvider(), summarizeImageErr(secondaryErr))
 		}
+	} else {
+		fmt.Printf("[ai-image] secondary disabled; using fallback if needed\n")
 	}
 
 	warning := "Primary image provider unavailable; using fallback artwork."
@@ -1413,12 +1794,35 @@ func generateAIImage(prompt string) (imageGenerationResult, error) {
 	}
 
 	// Fallback to SVG with original prompt.
+	fmt.Printf("[ai-image] final source=fallback-svg warning=%q elapsed_ms=%d\n", warning, time.Since(start).Milliseconds())
 	return imageGenerationResult{
 		Image:             svgDataURL(prompt),
 		Source:            "fallback-svg",
 		Warning:           warning,
 		RetryAfterSeconds: retryAfter,
 	}, nil
+}
+
+func summarizePromptForLog(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if len(trimmed) <= 80 {
+		return trimmed
+	}
+	return trimmed[:77] + "..."
+}
+
+func summarizeImageErr(err error) string {
+	if err == nil {
+		return ""
+	}
+	text := strings.TrimSpace(err.Error())
+	if len(text) <= 200 {
+		return text
+	}
+	return text[:197] + "..."
 }
 
 func isRateLimitedImageErr(err error) bool {
@@ -1458,6 +1862,33 @@ func fetchGeneratedImageWithRetry(template, prompt string, maxAttempts int, prov
 	var lastErr error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		image, err := fetchGeneratedImageWithTemplate(template, prompt, provider)
+		if err == nil && image != "" {
+			return image, nil
+		}
+
+		lastErr = err
+		if attempt < maxAttempts && isRetryableImageErr(err) {
+			// Short linear backoff: 1s, 2s, ...
+			time.Sleep(time.Duration(attempt) * time.Second)
+			continue
+		}
+		break
+	}
+
+	if lastErr == nil {
+		lastErr = fmt.Errorf("image generation failed")
+	}
+	return "", lastErr
+}
+
+func fetchGeneratedSecondaryImageWithRetry(template, prompt string, maxAttempts int, provider string) (string, error) {
+	if maxAttempts < 1 {
+		maxAttempts = 1
+	}
+
+	var lastErr error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		image, err := fetchGeneratedSecondaryImage(template, prompt, provider)
 		if err == nil && image != "" {
 			return image, nil
 		}
@@ -1555,6 +1986,127 @@ func generateAIMetadata(image string, prompt string) (map[string]any, string, er
 
 func fetchGeneratedImage(prompt string) (string, error) {
 	return fetchGeneratedImageWithTemplate(imageGenerationTemplate(), prompt, "pollinations")
+}
+
+func fetchGeneratedSecondaryImage(template, prompt, provider string) (string, error) {
+	secondaryProvider := imageGenerationSecondaryProvider()
+	if secondaryProvider == "huggingface" {
+		return fetchGeneratedImageFromHuggingFace(template, prompt, provider)
+	}
+
+	return fetchGeneratedImageWithTemplate(template, prompt, provider)
+}
+
+func fetchGeneratedImageFromHuggingFace(template, prompt, provider string) (string, error) {
+	apiKey := strings.TrimSpace(os.Getenv("IMAGE_GENERATION_SECONDARY_API_KEY"))
+	if apiKey == "" {
+		apiKey = strings.TrimSpace(os.Getenv("HUGGINGFACE_API_KEY"))
+	}
+	if apiKey == "" {
+		return "", fmt.Errorf("huggingface secondary provider requires IMAGE_GENERATION_SECONDARY_API_KEY or HUGGINGFACE_API_KEY")
+	}
+
+	model := strings.TrimSpace(os.Getenv("IMAGE_GENERATION_SECONDARY_HF_MODEL"))
+	if model == "" {
+		model = "stabilityai/stable-diffusion-2-1"
+	}
+
+	endpoints := buildHuggingFaceEndpoints(strings.TrimSpace(template), model)
+	if len(endpoints) == 0 {
+		return "", fmt.Errorf("no huggingface endpoint configured")
+	}
+
+	body, err := json.Marshal(gin.H{
+		"inputs": prompt,
+		"options": gin.H{
+			"wait_for_model": true,
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+
+	var lastErr error
+	for _, endpoint := range endpoints {
+		fmt.Printf("[ai-image] secondary huggingface endpoint=%s\n", endpoint)
+		image, err := callHuggingFaceEndpoint(endpoint, apiKey, body, provider)
+		if err == nil && image != "" {
+			return image, nil
+		}
+		lastErr = err
+	}
+
+	if lastErr == nil {
+		lastErr = fmt.Errorf("huggingface image generation failed")
+	}
+	return "", lastErr
+}
+
+func buildHuggingFaceEndpoints(template, model string) []string {
+	if template != "" {
+		normalized := strings.TrimSpace(template)
+		switch {
+		case strings.HasPrefix(normalized, "http://") || strings.HasPrefix(normalized, "https://"):
+			return []string{normalized}
+		case strings.HasPrefix(normalized, "/models/"):
+			return []string{"https://api-inference.huggingface.co" + normalized}
+		case strings.HasPrefix(normalized, "models/"):
+			return []string{"https://api-inference.huggingface.co/" + normalized}
+		default:
+			return []string{"https://api-inference.huggingface.co/models/" + strings.TrimPrefix(normalized, "/")}
+		}
+	}
+
+	return []string{
+		"https://router.huggingface.co/hf-inference/models/" + model,
+		"https://api-inference.huggingface.co/models/" + model,
+	}
+}
+
+func callHuggingFaceEndpoint(endpoint, apiKey string, body []byte, provider string) (string, error) {
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 45 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	responseBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", &imageServiceError{
+			StatusCode: resp.StatusCode,
+			Provider:   provider,
+			Body:       strings.TrimSpace(string(responseBody)),
+		}
+	}
+
+	contentType := resp.Header.Get("Content-Type")
+	if contentType == "" {
+		contentType = "image/png"
+	} else if idx := strings.Index(contentType, ";"); idx >= 0 {
+		contentType = contentType[:idx]
+	}
+
+	if strings.HasPrefix(strings.ToLower(contentType), "application/json") {
+		return "", &imageServiceError{
+			StatusCode: 502,
+			Provider:   provider,
+			Body:       "huggingface returned JSON instead of image payload",
+		}
+	}
+
+	return fmt.Sprintf("data:%s;base64,%s", contentType, base64.StdEncoding.EncodeToString(responseBody)), nil
 }
 
 func fetchGeneratedImageWithTemplate(template, prompt, provider string) (string, error) {
@@ -1769,6 +2321,22 @@ func imageGenerationTemplate() string {
 
 func imageGenerationSecondaryTemplate() string {
 	return strings.TrimSpace(os.Getenv("IMAGE_GENERATION_SECONDARY_URL_TEMPLATE"))
+}
+
+func imageGenerationSecondaryProvider() string {
+	provider := strings.ToLower(strings.TrimSpace(os.Getenv("IMAGE_GENERATION_SECONDARY_PROVIDER")))
+	if provider == "" {
+		return "template"
+	}
+	return provider
+}
+
+func secondaryImageEnabled() bool {
+	provider := imageGenerationSecondaryProvider()
+	if provider == "huggingface" {
+		return strings.TrimSpace(os.Getenv("IMAGE_GENERATION_SECONDARY_API_KEY")) != "" || strings.TrimSpace(os.Getenv("HUGGINGFACE_API_KEY")) != ""
+	}
+	return imageGenerationSecondaryTemplate() != ""
 }
 
 // enhancePrompt wraps the user's raw prompt with styling guidance to improve
