@@ -2008,7 +2008,7 @@ func fetchGeneratedImageFromHuggingFace(template, prompt, provider string) (stri
 
 	model := strings.TrimSpace(os.Getenv("IMAGE_GENERATION_SECONDARY_HF_MODEL"))
 	if model == "" {
-		model = "stabilityai/stable-diffusion-2-1"
+		model = "black-forest-labs/FLUX.1-schnell"
 	}
 
 	endpoints := buildHuggingFaceEndpoints(strings.TrimSpace(template), model)
@@ -2016,6 +2016,7 @@ func fetchGeneratedImageFromHuggingFace(template, prompt, provider string) (stri
 		return "", fmt.Errorf("no huggingface endpoint configured")
 	}
 
+	// Use Hugging Face inference request format: {"inputs": "...", "options": {...}}
 	body, err := json.Marshal(gin.H{
 		"inputs": prompt,
 		"options": gin.H{
@@ -2028,7 +2029,7 @@ func fetchGeneratedImageFromHuggingFace(template, prompt, provider string) (stri
 
 	var lastErr error
 	for _, endpoint := range endpoints {
-		fmt.Printf("[ai-image] secondary huggingface endpoint=%s\n", endpoint)
+		fmt.Printf("[ai-image] secondary huggingface endpoint=%s model=%s\n", endpoint, model)
 		image, err := callHuggingFaceEndpoint(endpoint, apiKey, body, provider)
 		if err == nil && image != "" {
 			return image, nil
@@ -2045,21 +2046,15 @@ func fetchGeneratedImageFromHuggingFace(template, prompt, provider string) (stri
 func buildHuggingFaceEndpoints(template, model string) []string {
 	if template != "" {
 		normalized := strings.TrimSpace(template)
-		switch {
-		case strings.HasPrefix(normalized, "http://") || strings.HasPrefix(normalized, "https://"):
+		if strings.HasPrefix(normalized, "http://") || strings.HasPrefix(normalized, "https://") {
 			return []string{normalized}
-		case strings.HasPrefix(normalized, "/models/"):
-			return []string{"https://api-inference.huggingface.co" + normalized}
-		case strings.HasPrefix(normalized, "models/"):
-			return []string{"https://api-inference.huggingface.co/" + normalized}
-		default:
-			return []string{"https://api-inference.huggingface.co/models/" + strings.TrimPrefix(normalized, "/")}
 		}
+		return []string{normalized}
 	}
 
+	// Use Hugging Face router endpoint with hf-inference path
 	return []string{
 		"https://router.huggingface.co/hf-inference/models/" + model,
-		"https://api-inference.huggingface.co/models/" + model,
 	}
 }
 
@@ -2091,9 +2086,10 @@ func callHuggingFaceEndpoint(endpoint, apiKey string, body []byte, provider stri
 		}
 	}
 
+	// For Hugging Face v1/images/generations endpoint, response is binary image data
 	contentType := resp.Header.Get("Content-Type")
 	if contentType == "" {
-		contentType = "image/png"
+		contentType = "image/jpeg"
 	} else if idx := strings.Index(contentType, ";"); idx >= 0 {
 		contentType = contentType[:idx]
 	}
@@ -2346,7 +2342,7 @@ func enhancePrompt(raw string) string {
 	if p == "" {
 		return p
 	}
-	return fmt.Sprintf("A vibrant high-quality digital art illustration of %s, featuring neon purple and bright orange accents, professional lighting, trending on ArtStation", p)
+	return fmt.Sprintf("A high-quality 3D digital rendering of %s", p)
 }
 
 func init() {
