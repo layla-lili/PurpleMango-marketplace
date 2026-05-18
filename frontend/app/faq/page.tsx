@@ -38,7 +38,7 @@ const faqSections = [
     items: [
       {
         q: "How do I list an NFT for sale?",
-        a: "Open the NFT detail page and choose list, set a price, then approve the listing transaction in your wallet.",
+        a: "Go to Submit, enter your NFT mint address, choose a price, select a utility type, then approve the listing transaction in your wallet.",
       },
       {
         q: "How do I cancel a listing?",
@@ -47,6 +47,35 @@ const faqSections = [
       {
         q: "What happens when I buy an NFT?",
         a: "Once the transaction confirms, ownership transfers on-chain and the purchase appears in your portfolio activity.",
+      },
+    ],
+  },
+  {
+    title: "NFT Utility Types",
+    items: [
+      {
+        q: "What is a Utility Type?",
+        a: "A Utility Type categorizes the purpose or function of your NFT. When you submit an NFT for listing, you assign it one of three types to describe what it represents.",
+      },
+      {
+        q: "What does Collectible mean?",
+        a: "Collectible is a standard NFT created for digital art, memorabilia, or collectible items. It has no special rights or access privileges — it is purely owned and tradeable.",
+      },
+      {
+        q: "What does Membership mean?",
+        a: "Membership is an NFT that grants the holder access to exclusive benefits, communities, or services. It may represent a subscription, DAO membership, or gated community token.",
+      },
+      {
+        q: "What does License mean?",
+        a: "License is an NFT that represents usage rights, permissions, or intellectual property licensing. It may grant the right to use, modify, or redistribute digital or physical assets.",
+      },
+      {
+        q: "Can I change the utility type after listing?",
+        a: "Yes, but you must cancel the existing listing first. Go to Portfolio > Listed, click Cancel Listing, then wait a few seconds. Then go to Submit, enter the same mint address, pick a new utility type, and re-submit.",
+      },
+      {
+        q: "What if I try to list an NFT that's already listed?",
+        a: "You will see an error: 'This NFT is already listed.' Go to your Portfolio, find it under Listed, and click Cancel Listing. Wait a few seconds, then re-submit.",
       },
     ],
   },

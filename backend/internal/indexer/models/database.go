@@ -255,6 +255,7 @@ func (db *Database) UpsertMintRegistry(record MintRegistry) error {
 		Columns: []clause.Column{{Name: "mint_address"}},
 		DoUpdates: clause.Assignments(map[string]interface{}{
 			"owner_wallet":   record.OwnerWallet,
+			"utility_type":   record.UtilityType,
 			"metadata_uri":   record.MetadataURI,
 			"metadata_cid":   record.MetadataCID,
 			"image_uri":      record.ImageURI,

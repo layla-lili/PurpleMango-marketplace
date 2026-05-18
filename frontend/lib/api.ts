@@ -225,7 +225,19 @@ const normalizeNFT = (nft?: RawNFT) => {
     image: toSafeImage(nft.image ?? nft.Image),
     creator: nft.creator ?? nft.Creator ?? "",
     owner: nft.owner ?? nft.Owner ?? "",
-    utilityType: nft.utilityType ?? nft.UtilityType ?? "collectible",
+    // Normalize utility type values and accept common synonyms.
+    utilityType: (() => {
+      const raw = (
+        nft.utilityType ??
+        nft.UtilityType ??
+        "collectible"
+      ).toString();
+      const ut = raw.trim().toLowerCase();
+      if (ut === "collectable") return "collectible"; // common misspelling
+      if (ut === "collectible" || ut === "membership" || ut === "license")
+        return ut;
+      return "collectible";
+    })(),
     attributes: nft.attributes ?? nft.Attributes ?? {},
     createdAt: nft.createdAt ?? nft.CreatedAt ?? "",
     updatedAt: nft.updatedAt ?? nft.UpdatedAt ?? "",

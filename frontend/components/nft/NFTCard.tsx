@@ -32,7 +32,7 @@ export function NFTCard({ listing, onBuy }: NFTCardProps) {
       </Link>
 
       {/* Image */}
-      <div className="aspect-square overflow-hidden bg-background relative">
+      <div className="aspect-square h-62.5 overflow-hidden bg-background relative">
         <img
           src={image}
           alt={name}

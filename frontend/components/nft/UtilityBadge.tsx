@@ -11,23 +11,31 @@ export function UtilityBadge({
   className,
 }: UtilityBadgeProps) {
   const typeStyles: Record<string, string> = {
-    collectible: "bg-primary/20 text-primary border-primary/30",
-    membership: "bg-secondary/20 text-secondary border-secondary/30",
-    license: "bg-success/20 text-success border-success/30",
+    collectible: "bg-primary/30 text-primary border-primary/50",
+    membership: "bg-secondary/30 text-secondary border-secondary/50",
+    license: "bg-success/30 text-success border-success/50",
   };
 
-  const defaultStyle = "bg-muted/20 text-muted border-muted/30";
+  const defaultStyle = "bg-muted/30 text-muted border-muted/50";
   const appliedStyle = typeStyles[type.toLowerCase()] || defaultStyle;
+
+  const label = (() => {
+    try {
+      return String(type).charAt(0).toUpperCase() + String(type).slice(1);
+    } catch {
+      return String(type);
+    }
+  })();
 
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors",
+        "inline-flex items-center rounded-full border-2 px-3 py-1 text-sm font-semibold transition-colors",
         appliedStyle,
         className,
       )}
     >
-      {type.charAt(0).toUpperCase() + type.slice(1)}
+      {label}
     </span>
   );
 }

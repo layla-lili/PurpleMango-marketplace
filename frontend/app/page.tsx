@@ -51,7 +51,7 @@ export default function Home() {
       </div>
 
       {/* Trending + Your Stats */}
-      <div className="mb-12 grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="mb-12 grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="lg:col-span-2">
           <h3 className="font-heading text-2xl font-bold text-white mb-4">
             Trending

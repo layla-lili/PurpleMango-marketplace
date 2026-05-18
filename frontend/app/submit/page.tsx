@@ -52,6 +52,32 @@ export default function SubmitPage() {
         throw new Error("Wallet not connected.");
       }
 
+      // Pre-check: verify this mint is not already listed
+      try {
+        const listing = await api.getListing(mint, true);
+        if (listing && listing.active) {
+          throw new Error(
+            "This NFT is already listed. Go to Portfolio and cancel the existing listing first, then come back to re-submit with a new utility type.",
+          );
+        }
+      } catch (checkErr) {
+        // If check fails for other reasons, continue (404 is expected if not listed)
+        if (
+          checkErr instanceof Error &&
+          !checkErr.message.includes("already listed")
+        ) {
+          // Ignore 404 and other not-found errors; continue with submission
+          if (
+            !(
+              checkErr.message.includes("404") ||
+              checkErr.message.includes("not found")
+            )
+          ) {
+            console.warn("Could not pre-check listing status:", checkErr);
+          }
+        }
+      }
+
       // 1. Register mint
       await api.submitNFT({
         mintAddress: mint,
@@ -68,6 +94,7 @@ export default function SubmitPage() {
         seller,
         mint: mintPub,
         priceLamports,
+        connection,
       });
       const latest = await connection.getLatestBlockhash("confirmed");
       tx.recentBlockhash = latest.blockhash;
@@ -114,10 +141,29 @@ export default function SubmitPage() {
         return;
       }
 
+      // Detect and provide helpful error messages
+      let errorMsg =
+        error instanceof Error ? error.message : "Failed to submit NFT.";
+
+      if (errorMsg.includes("already in use")) {
+        errorMsg =
+          "This NFT is already listed. Please cancel the existing listing first, then re-submit with the new utility type.";
+      } else if (
+        errorMsg.includes("AccountNotInitialized") ||
+        errorMsg.includes("3012")
+      ) {
+        errorMsg =
+          "Your token account for this NFT is not initialized. Make sure you own the NFT in your wallet. If you're re-listing after cancellation, wait a few seconds and try again.";
+      } else if (errorMsg.includes("0xbc4")) {
+        errorMsg =
+          "Transaction failed with a program error. This can occur if the seller token account is not ready. Try again in a moment.";
+      } else if (errorMsg.includes("0x0")) {
+        errorMsg =
+          "Transaction failed. This NFT might already be listed. Go to Portfolio and cancel the listing first.";
+      }
+
       setStatus("error");
-      setMessage(
-        error instanceof Error ? error.message : "Failed to submit NFT.",
-      );
+      setMessage(errorMsg);
     }
   };
 
@@ -170,7 +216,9 @@ export default function SubmitPage() {
             />
           </label>
           <label className="space-y-2">
-            <span className="text-sm font-medium text-white">NFT Mint Address</span>
+            <span className="text-sm font-medium text-white">
+              NFT Mint Address
+            </span>
             <input
               value={form.mint}
               onChange={(event) =>
@@ -181,11 +229,16 @@ export default function SubmitPage() {
             />
           </label>
           <label className="space-y-2">
-            <span className="text-sm font-medium text-white">Sale Price (SOL)</span>
+            <span className="text-sm font-medium text-white">
+              Sale Price (SOL)
+            </span>
             <input
               value={form.price}
               onChange={(event) =>
-                setForm((current) => ({ ...current, price: event.target.value }))
+                setForm((current) => ({
+                  ...current,
+                  price: event.target.value,
+                }))
               }
               inputMode="decimal"
               className="w-full rounded-2xl border border-border-color bg-background/30 px-4 py-3 text-white outline-none focus:border-primary"

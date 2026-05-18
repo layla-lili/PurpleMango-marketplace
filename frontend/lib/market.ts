@@ -5,7 +5,11 @@ import {
   Transaction,
   TransactionInstruction,
 } from "@solana/web3.js";
-import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import {
+  TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountInstruction,
+  getAssociatedTokenAddress,
+} from "@solana/spl-token";
 
 // Program ID from backend/internal/indexer/idl.json
 export const PROGRAM_ID = new PublicKey(
@@ -140,10 +144,12 @@ export async function buildListTransaction({
   seller,
   mint,
   priceLamports,
+  connection,
 }: {
   seller: PublicKey;
   mint: PublicKey;
   priceLamports: number | bigint;
+  connection?: Connection;
 }) {
   const [listingPDA] = await deriveListingPDA(seller, mint);
   const [sellerATA] = await deriveSellerATA(seller, mint);
@@ -167,6 +173,28 @@ export async function buildListTransaction({
 
   const ix = new TransactionInstruction({ keys, programId: PROGRAM_ID, data });
   const tx = new Transaction().add(ix);
+
+  // Check if seller ATA exists and is initialized; only create if it doesn't exist
+  if (connection) {
+    try {
+      const ataInfo = await connection.getAccountInfo(sellerATA);
+      if (!ataInfo) {
+        // ATA account does not exist at all; safe to create
+        const createIx = createAssociatedTokenAccountInstruction(
+          seller, // payer
+          sellerATA, // associatedToken
+          seller, // owner
+          mint, // mint
+        );
+        const txWithCreate = new Transaction().add(createIx).add(ix);
+        return { tx: txWithCreate, listingPDA, sellerATA, escrowATA };
+      }
+      // ATA exists already; do not try to create it again
+    } catch (err) {
+      console.warn("Could not check seller ATA status:", err);
+    }
+  }
+
   return { tx, listingPDA, sellerATA, escrowATA };
 }
 
