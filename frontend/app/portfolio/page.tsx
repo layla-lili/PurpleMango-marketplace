@@ -254,10 +254,10 @@ export default function PortfolioPage() {
   );
   const filteredSales = sales.filter((sale) => !isHiddenMint(sale.mint));
 
-  const combinedSales = useMemo(() => [...purchases, ...sales], [
-    purchases,
-    sales,
-  ]);
+  const combinedSales = useMemo(
+    () => [...purchases, ...sales],
+    [purchases, sales],
+  );
 
   const enrichedListings = useEnrichedListings(listed);
   const enrichedSales = useEnrichedSales(combinedSales);
@@ -547,7 +547,8 @@ export default function PortfolioPage() {
                           href={`/nft/${sale.mint}`}
                           className="font-medium text-white hover:text-primary truncate block"
                         >
-                          {(enrichedSales.get(sale.mint) || sale.nft)?.name || `NFT ${sale.mint.slice(0, 8)}`}
+                          {(enrichedSales.get(sale.mint) || sale.nft)?.name ||
+                            `NFT ${sale.mint.slice(0, 8)}`}
                         </Link>
                         <div className="flex items-center gap-2 mt-0.5">
                           <a
