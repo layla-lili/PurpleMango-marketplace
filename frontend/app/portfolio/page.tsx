@@ -12,6 +12,10 @@ import { Listing, Sale, NFT } from "@/types";
 import { formatSol, truncateAddress } from "@/lib/utils";
 import { CancelModal } from "@/components/market/CancelModal";
 import { isHiddenMint } from "@/lib/hidden-mints";
+import {
+  useEnrichedListings,
+  useEnrichedSales,
+} from "@/hooks/useEnrichedMetadata";
 
 type PortfolioResponse = {
   stats?: {
@@ -31,8 +35,17 @@ const TOKEN_METADATA_PROGRAM_ID = new PublicKey(
   "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
 );
 
+const IPFS_GATEWAY =
+  process.env.NEXT_PUBLIC_IPFS_GATEWAY || "https://ipfs.io/ipfs";
+
 const trimNullChars = (value: string) => value.replace(/\0/g, "").trim();
 
+const resolveIpfsUri = (uri: string) =>
+  uri.startsWith("ipfs://")
+    ? `${IPFS_GATEWAY}/${uri.replace("ipfs://", "")}`
+    : uri;
+
+const truncateTx = (tx: string) => `${tx.slice(0, 8)}...${tx.slice(-4)}`;
 const isNetworkError = (error: unknown) =>
   error instanceof Error && /Failed to fetch|NetworkError/i.test(error.message);
 
@@ -159,10 +172,12 @@ export default function PortfolioPage() {
                     String(
                       metadataJson?.description || metadataJson?.name || "",
                     ) || "Minted NFT",
-                  image: String(
-                    metadataJson?.image ||
-                      metadataJson?.properties?.files?.[0]?.uri ||
-                      `https://via.placeholder.com/400x400/1A1030/7C3AED?text=${mint.slice(0, 8)}`,
+                  image: resolveIpfsUri(
+                    String(
+                      metadataJson?.image ||
+                        metadataJson?.properties?.files?.[0]?.uri ||
+                        `https://via.placeholder.com/400x400/1A1030/7C3AED?text=${mint.slice(0, 8)}`,
+                    ),
                   ),
                   owner: wallet,
                   creator:
@@ -238,6 +253,14 @@ export default function PortfolioPage() {
     (sale) => !isHiddenMint(sale.mint),
   );
   const filteredSales = sales.filter((sale) => !isHiddenMint(sale.mint));
+
+  const combinedSales = useMemo(() => [...purchases, ...sales], [
+    purchases,
+    sales,
+  ]);
+
+  const enrichedListings = useEnrichedListings(listed);
+  const enrichedSales = useEnrichedSales(combinedSales);
 
   if (!connected) {
     return (
@@ -327,8 +350,25 @@ export default function PortfolioPage() {
                   href={`/nft/${nft.mint}`}
                   className="block rounded-2xl border border-border-color bg-background/20 p-4 transition-colors hover:border-primary/50 hover:bg-background/30"
                 >
-                  <div className="font-medium text-white">{nft.name}</div>
-                  <div className="text-sm text-muted">{nft.mint}</div>
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-12 h-12 rounded-md overflow-hidden ${nft.image && nft.image !== "/file.svg" ? "" : "purple-placeholder"}`}
+                    >
+                      {nft.image && nft.image !== "/file.svg" ? (
+                        <img
+                          src={nft.image}
+                          alt={nft.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full" />
+                      )}
+                    </div>
+                    <div>
+                      <div className="font-medium text-white">{nft.name}</div>
+                      <div className="text-sm text-muted">{nft.mint}</div>
+                    </div>
+                  </div>
                 </Link>
               ))
             )}
@@ -353,11 +393,38 @@ export default function PortfolioPage() {
                     className="block transition-colors hover:text-primary mb-3"
                   >
                     <div className="flex items-center justify-between gap-4">
-                      <div>
-                        <div className="font-medium text-white">
-                          {listing.nft?.name || listing.mint}
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        {(enrichedListings.get(listing.mint) || listing.nft)
+                          ?.image &&
+                        (enrichedListings.get(listing.mint) || listing.nft)
+                          ?.image !== "/file.svg" ? (
+                          <img
+                            src={resolveIpfsUri(
+                              (
+                                enrichedListings.get(listing.mint) ||
+                                listing.nft
+                              )?.image || "",
+                            )}
+                            alt={
+                              (
+                                enrichedListings.get(listing.mint) ||
+                                listing.nft
+                              )?.name
+                            }
+                            className="w-10 h-10 rounded-md object-cover flex-shrink-0"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-md bg-gradient-to-br from-purple-600 to-purple-900 flex-shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-medium text-white truncate">
+                            {(enrichedListings.get(listing.mint) || listing.nft)
+                              ?.name || `NFT ${listing.mint.slice(0, 8)}`}
+                          </div>
+                          <div className="text-xs text-muted font-mono truncate">
+                            {listing.mint}
+                          </div>
                         </div>
-                        <div className="text-sm text-muted">{listing.mint}</div>
                       </div>
                       <div className="font-mono text-secondary">
                         {formatSol(listing.price)} SOL
@@ -369,7 +436,7 @@ export default function PortfolioPage() {
                       setSelectedListingForCancel(listing);
                       setCancelModalOpen(true);
                     }}
-                    className="w-full rounded-full bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700"
+                    className="w-full rounded-full px-4 py-2 text-sm font-medium text-red-600 border border-red-600 bg-transparent hover:bg-red-50 transition-colors"
                   >
                     Cancel Listing
                   </button>
@@ -388,25 +455,59 @@ export default function PortfolioPage() {
               <p className="text-muted">No purchases yet.</p>
             ) : (
               filteredPurchases.map((sale) => (
-                <Link
+                <div
                   key={sale.id}
-                  href={`/nft/${sale.mint}`}
-                  className="block rounded-2xl border border-border-color bg-background/20 p-4 transition-colors hover:border-primary/50 hover:bg-background/30"
+                  className="rounded-2xl border border-border-color bg-background/20 p-4 transition-colors hover:border-primary/50 hover:bg-background/30"
                 >
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <div className="font-medium text-white">
-                        {sale.nft?.name || sale.mint}
-                      </div>
-                      <div className="text-sm text-muted">
-                        From {sale.seller}
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      {(enrichedSales.get(sale.mint) || sale.nft)?.image &&
+                      (enrichedSales.get(sale.mint) || sale.nft)?.image !==
+                        "/file.svg" ? (
+                        <img
+                          src={resolveIpfsUri(
+                            (enrichedSales.get(sale.mint) || sale.nft)?.image ||
+                              "",
+                          )}
+                          alt={(enrichedSales.get(sale.mint) || sale.nft)?.name}
+                          className="w-10 h-10 rounded-md object-cover flex-shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-md bg-gradient-to-br from-purple-600 to-purple-900 flex-shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/nft/${sale.mint}`}
+                          className="font-medium text-white hover:text-primary truncate block"
+                        >
+                          {(enrichedSales.get(sale.mint) || sale.nft)?.name ||
+                            `NFT ${sale.mint.slice(0, 8)}`}
+                        </Link>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <a
+                            href={`https://solscan.io/tx/${sale.signature}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs font-mono text-gray-500 hover:text-primary truncate"
+                          >
+                            {truncateTx(sale.signature)}
+                          </a>
+                          <span className="text-xs text-muted">
+                            from {truncateAddress(sale.seller)}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                    <div className="font-mono text-primary">
-                      {formatSol(sale.price)} SOL
+                    <div className="flex items-center gap-3 flex-shrink-0">
+                      <span className="px-2 py-1 rounded-full text-xs font-semibold bg-green-500/10 text-green-400">
+                        Bought
+                      </span>
+                      <span className="font-mono text-primary whitespace-nowrap">
+                        {formatSol(sale.price)} SOL
+                      </span>
                     </div>
                   </div>
-                </Link>
+                </div>
               ))
             )}
           </div>
@@ -421,23 +522,58 @@ export default function PortfolioPage() {
               <p className="text-muted">No sales yet.</p>
             ) : (
               filteredSales.map((sale) => (
-                <Link
+                <div
                   key={sale.id}
-                  href={`/nft/${sale.mint}`}
-                  className="block rounded-2xl border border-border-color bg-background/20 p-4 transition-colors hover:border-primary/50 hover:bg-background/30"
+                  className="rounded-2xl border border-border-color bg-background/20 p-4 transition-colors hover:border-primary/50 hover:bg-background/30"
                 >
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <div className="font-medium text-white">
-                        {sale.nft?.name || sale.mint}
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      {(enrichedSales.get(sale.mint) || sale.nft)?.image &&
+                      (enrichedSales.get(sale.mint) || sale.nft)?.image !==
+                        "/file.svg" ? (
+                        <img
+                          src={resolveIpfsUri(
+                            (enrichedSales.get(sale.mint) || sale.nft)?.image ||
+                              "",
+                          )}
+                          alt={(enrichedSales.get(sale.mint) || sale.nft)?.name}
+                          className="w-10 h-10 rounded-md object-cover flex-shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-md bg-gradient-to-br from-purple-600 to-purple-900 flex-shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/nft/${sale.mint}`}
+                          className="font-medium text-white hover:text-primary truncate block"
+                        >
+                          {(enrichedSales.get(sale.mint) || sale.nft)?.name || `NFT ${sale.mint.slice(0, 8)}`}
+                        </Link>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <a
+                            href={`https://solscan.io/tx/${sale.signature}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs font-mono text-gray-500 hover:text-primary truncate"
+                          >
+                            {truncateTx(sale.signature)}
+                          </a>
+                          <span className="text-xs text-muted">
+                            to {truncateAddress(sale.buyer)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-sm text-muted">To {sale.buyer}</div>
                     </div>
-                    <div className="font-mono text-success">
-                      {formatSol(sale.price)} SOL
+                    <div className="flex items-center gap-3 flex-shrink-0">
+                      <span className="px-2 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400">
+                        Sold
+                      </span>
+                      <span className="font-mono text-success whitespace-nowrap">
+                        {formatSol(sale.price)} SOL
+                      </span>
                     </div>
                   </div>
-                </Link>
+                </div>
               ))
             )}
           </div>

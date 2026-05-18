@@ -200,6 +200,8 @@ type RawSale = {
   createdAt?: string;
   updatedAt?: string;
   deletedAt?: string | null;
+  nft?: RawNFT;
+  NFT?: RawNFT;
 };
 
 const toNumber = (value?: number | string) =>
@@ -210,7 +212,7 @@ const toSafeImage = (image?: string) => {
   if (image.startsWith("ipfs://")) {
     return `${IPFS_GATEWAY}/${image.replace("ipfs://", "")}`;
   }
-  return image.includes("via.placeholder.com") ? "/file.svg" : image;
+  return image;
 };
 
 const normalizeNFT = (nft?: RawNFT) => {
@@ -267,7 +269,7 @@ const normalizeSale = (sale: RawSale) => ({
   signature: sale.Signature ?? sale.signature ?? "",
   createdAt:
     sale.CreatedAt ?? sale.createdAt ?? sale.SoldAt ?? sale.soldAt ?? "",
-  nft: undefined,
+  nft: normalizeNFT(sale.nft ?? sale.NFT),
 });
 
 export const api = {

@@ -11,7 +11,8 @@ export default function Home() {
   return (
     <div className="container mx-auto px-4 py-16">
       {/* Hero Section */}
-      <div className="flex flex-col items-center justify-center min-h-[45vh] mb-16">
+      <div className="relative flex flex-col items-center justify-center min-h-[60vh] mb-16">
+        <div className="hero-bg rounded-3xl" />
         <h1 className="font-heading text-5xl md:text-7xl font-bold text-center mb-6">
           <span className="text-white">Design it. </span>
           <span className="text-primary">Mint it. </span>

@@ -411,6 +411,18 @@ type ListingResponse struct {
 	NFT       *NFTMetadata `json:"nft"`
 }
 
+// SaleResponse wraps a sale with NFT metadata
+type SaleResponse struct {
+	ID        uint         `json:"id"`
+	Mint      string       `json:"mint"`
+	Seller    string       `json:"seller"`
+	Buyer     string       `json:"buyer"`
+	Price     uint64       `json:"price"`
+	Signature string       `json:"signature"`
+	CreatedAt string       `json:"createdAt"`
+	NFT       *NFTMetadata `json:"nft"`
+}
+
 // generateImage godoc
 // @Summary Generate image from prompt
 // @Tags ai
@@ -1686,6 +1698,17 @@ func (a *APIServer) getPortfolio(c *gin.Context) {
 		}(listing)
 	}
 
+	// Enrich purchases with NFT metadata from MintRegistry
+	enrichedPurchases := make([]SaleResponse, 0, len(purchases))
+	for _, sale := range purchases {
+		enrichedPurchases = append(enrichedPurchases, a.enrichSale(sale))
+	}
+
+	// Enrich sales with NFT metadata from MintRegistry
+	enrichedSales := make([]SaleResponse, 0, len(sales))
+	for _, sale := range sales {
+		enrichedSales = append(enrichedSales, a.enrichSale(sale))
+	}
 	var totalPurchased uint64
 	for _, purchase := range purchases {
 		totalPurchased += purchase.Price
@@ -1699,8 +1722,8 @@ func (a *APIServer) getPortfolio(c *gin.Context) {
 	c.JSON(200, gin.H{
 		"wallet":                wallet,
 		"active_listings":       enrichedListings,
-		"purchases":             purchases,
-		"sales":                 sales,
+		"purchases":             enrichedPurchases,
+		"sales":                 enrichedSales,
 		"active_listings_count": len(enrichedListings),
 		"purchases_count":       len(purchases),
 		"sales_count":           len(sales),
@@ -2738,6 +2761,87 @@ func (a *APIServer) enrichListing(listing models.NFTListing) ListingResponse {
 	defer cancel()
 
 	if metadata, err := a.getMetaplexMetadata(ctx, listing.Mint); err == nil && metadata != nil {
+		// Update with real Metaplex data
+		response.NFT.Name = strings.TrimSpace(metadata.Data.Name)
+		response.NFT.Symbol = strings.TrimSpace(metadata.Data.Symbol)
+
+		// Set royalty if present
+		if metadata.Data.SellerFeeBasisPoints > 0 {
+			response.NFT.RoyaltyBasisPoints = &metadata.Data.SellerFeeBasisPoints
+		}
+
+		// Try to fetch off-chain metadata for attributes
+		if metadata.Data.URI != "" {
+			if offChainMeta, err := a.fetchOffChainMetadata(metadata.Data.URI); err == nil {
+				if offChainMeta != nil {
+					// Convert attributes array to map format (trait_type -> value)
+					if len(offChainMeta.Attributes) > 0 {
+						attrsMap := make(map[string]interface{})
+						for _, attr := range offChainMeta.Attributes {
+							// Metaplex attributes have trait_type and value fields
+							if traitType, ok := attr["trait_type"]; ok {
+								if value, ok := attr["value"]; ok {
+									attrsMap[fmt.Sprintf("%v", traitType)] = value
+								}
+							}
+						}
+						if len(attrsMap) > 0 {
+							response.NFT.Attributes = attrsMap
+						}
+					}
+					if offChainMeta.Image != "" {
+						response.NFT.Image = offChainMeta.Image
+					}
+					if offChainMeta.Description != "" {
+						response.NFT.Description = offChainMeta.Description
+					}
+				}
+			}
+		}
+	}
+
+	return response
+}
+
+// enrichSale enhances a sale with NFT metadata
+func (a *APIServer) enrichSale(sale models.NFTSale) SaleResponse {
+	response := SaleResponse{
+		ID:        sale.ID,
+		Mint:      sale.Mint,
+		Seller:    sale.Seller,
+		Buyer:     sale.Buyer,
+		Price:     sale.Price,
+		Signature: sale.Signature,
+		CreatedAt: sale.SoldAt.Format(time.RFC3339),
+	}
+
+	// Create a basic NFT metadata response
+	response.NFT = &NFTMetadata{
+		Mint:        sale.Mint,
+		Name:        fmt.Sprintf("NFT %s", sale.Mint[:8]),
+		Symbol:      "NFT",
+		Description: "NFT from Purple Mango Marketplace",
+		Image:       fmt.Sprintf("https://via.placeholder.com/800x800/1A1030/7C3AED?text=%s", sale.Mint[:6]),
+		Creator:     sale.Seller,
+		Owner:       sale.Buyer,
+		UtilityType: "collectible",
+		Attributes:  map[string]interface{}{},
+		CreatedAt:   sale.SoldAt.Format(time.RFC3339),
+		UpdatedAt:   sale.SoldAt.Format(time.RFC3339),
+	}
+
+	// Look up NFT metadata in MintRegistry if available
+	if registry, err := a.db.GetMintRegistry(sale.Mint); err == nil && registry != nil {
+		if utilityType := strings.TrimSpace(registry.UtilityType); utilityType != "" {
+			response.NFT.UtilityType = utilityType
+		}
+	}
+
+	// Fetch Metaplex metadata to enhance response with real on-chain data
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if metadata, err := a.getMetaplexMetadata(ctx, sale.Mint); err == nil && metadata != nil {
 		// Update with real Metaplex data
 		response.NFT.Name = strings.TrimSpace(metadata.Data.Name)
 		response.NFT.Symbol = strings.TrimSpace(metadata.Data.Symbol)

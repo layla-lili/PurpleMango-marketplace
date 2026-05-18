@@ -21,7 +21,6 @@ export function Header() {
     { name: "Submit", path: "/submit" },
     { name: "Portfolio", path: "/portfolio" },
     { name: "Activity", path: "/activity" },
-   
   ];
 
   return (
@@ -41,7 +40,9 @@ export function Header() {
               key={item.name}
               href={item.path}
               className={`text-sm font-medium transition-colors hover:text-white ${
-                pathname === item.path ? "text-white" : "text-muted"
+                pathname === item.path
+                  ? "text-white border-b-2 border-amber-400 pb-1"
+                  : "text-muted"
               }`}
             >
               {item.name}

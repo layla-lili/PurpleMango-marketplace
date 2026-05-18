@@ -214,7 +214,13 @@ export function CancelModal({
           <button
             onClick={handleCancelListing}
             disabled={!connected || publicKey?.toBase58() !== seller || isBusy}
-            className="rounded-full bg-red-600 px-5 py-3 font-bold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className={`rounded-full px-5 py-3 font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              status === "confirming" ||
+              status === "submitting" ||
+              status === "awaiting_signature"
+                ? "bg-red-600 text-white hover:bg-red-700"
+                : "bg-transparent text-red-600 border border-red-600 hover:bg-red-50"
+            }`}
           >
             {isBusy ? "Processing..." : "Cancel Listing"}
           </button>

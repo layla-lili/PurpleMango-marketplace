@@ -116,6 +116,7 @@ export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
           : false;
 
   const [scrollPosition, setScrollPosition] = useState(0);
+  const [mintNames, setMintNames] = useState<Record<string, string>>({});
 
   const tickerLength =
     eventType === "sold"
@@ -134,6 +135,55 @@ export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
 
     return () => clearInterval(timer);
   }, [tickerLength, mode]);
+
+  // Resolve mint names from Mint Registry when available and cache them locally
+  useEffect(() => {
+    const toResolve: string[] = [];
+    const collect = (m: string | undefined) => {
+      if (!m) return;
+      if (!mintNames[m] && !toResolve.includes(m)) toResolve.push(m);
+    };
+
+    if (eventType === "sold") {
+      visibleSales.forEach((s) => collect(s.mint));
+    } else if (eventType === "listed") {
+      visibleListed.forEach((l) => collect(l.mint));
+    } else {
+      visibleCancelled.forEach((e) => collect(String(e.data?.mint || "")));
+    }
+
+    if (!toResolve.length) return;
+
+    let cancelled = false;
+    (async () => {
+      const updates: Record<string, string> = {};
+      for (const mint of toResolve) {
+        try {
+          const record = (await api.getMintRecord(mint)) as any;
+          if (
+            record &&
+            (record.name || record.MetadataURI || record.metadataUri)
+          ) {
+            updates[mint] = record.name || record.MintAddress || "" || "";
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (!cancelled && Object.keys(updates).length) {
+        setMintNames((cur) => ({ ...cur, ...updates }));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    eventType,
+    visibleSales.length,
+    visibleListed.length,
+    visibleCancelled.length,
+  ]);
 
   if (isLoading) {
     return (
@@ -177,7 +227,9 @@ export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
               <div className="truncate text-sm text-white">
                 <span className="font-medium">{truncateAddress(seller)}</span>
                 <span className="text-muted mx-2">cancelled listing for</span>
-                <span className="font-medium">{mint || "NFT"}</span>
+                <span className="font-medium">
+                  {mintNames[mint] || mint || "NFT"}
+                </span>
               </div>
             </div>
 
@@ -232,7 +284,9 @@ export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
                   </span>
                   <span className="text-muted mx-2">sold</span>
                   <span className="font-medium">
-                    {displayedSale!.nft?.name || "NFT"}
+                    {displayedSale!.nft?.name ||
+                      mintNames[displayedSale!.mint] ||
+                      "NFT"}
                   </span>
                   <span className="text-muted mx-2">for</span>
                   <span className="font-medium text-primary">
@@ -246,7 +300,9 @@ export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
                   </span>
                   <span className="text-muted mx-2">listed</span>
                   <span className="font-medium">
-                    {displayedListing!.nft?.name || displayedListing!.mint}
+                    {displayedListing!.nft?.name ||
+                      mintNames[displayedListing!.mint] ||
+                      displayedListing!.mint}
                   </span>
                   <span className="text-muted mx-2">for</span>
                   <span className="font-medium text-primary">
@@ -382,7 +438,7 @@ export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
               >
                 <div>
                   <div className="text-sm text-white font-medium">
-                    {s.nft?.name || s.mint}
+                    {s.nft?.name || mintNames[s.mint] || s.mint}
                   </div>
                   <div className="text-xs text-muted">
                     {truncateAddress(s.seller)} →{" "}
@@ -413,7 +469,9 @@ export function ActivityFeed({ defaultMode = "ticker" }: ActivityFeedProps) {
               >
                 <div>
                   <div className="text-sm text-white font-medium">
-                    {listing.nft?.name || listing.mint}
+                    {listing.nft?.name ||
+                      mintNames[listing.mint] ||
+                      listing.mint}
                   </div>
                   <div className="text-xs text-muted">
                     {truncateAddress(listing.seller)} listed for sale

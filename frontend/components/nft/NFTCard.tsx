@@ -50,13 +50,10 @@ export function NFTCard({ listing, onBuy }: NFTCardProps) {
         </h3>
         <p className="text-sm font-mono text-muted mb-4">{mint}</p>
 
-        <div className="mt-auto flex items-center justify-between">
-          <div className="flex flex-col">
-            <span className="text-xs text-muted">Price</span>
-            <span className="font-medium text-white font-mono">
-              {formatSol(price)} SOL
-            </span>
-          </div>
+        <div className="mt-auto flex items-center justify-between gap-3">
+          <span className="font-medium text-white font-mono">
+            {formatSol(price)} SOL
+          </span>
 
           <button
             onClick={() => onBuy?.(listing)}

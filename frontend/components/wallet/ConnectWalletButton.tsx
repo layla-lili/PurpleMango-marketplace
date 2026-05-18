@@ -1,17 +1,15 @@
 "use client";
 
 import { useWallet } from "@solana/wallet-adapter-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { isWalletUserRejection } from "@/lib/wallet-errors";
 
 export function ConnectWalletButton({ className }: { className?: string }) {
   const { publicKey, connected, connect, disconnect, select, wallets } =
     useWallet();
   const [showWalletMenu, setShowWalletMenu] = useState(false);
-  const [selectedWalletName, setSelectedWalletName] = useState<string | null>(
-    null,
-  );
   const [copied, setCopied] = useState(false);
+  const [connecting, setConnecting] = useState(false);
 
   const fullAddress = publicKey?.toBase58() ?? "";
   const shortKey = useMemo(
@@ -21,16 +19,6 @@ export function ConnectWalletButton({ className }: { className?: string }) {
         : "",
     [fullAddress],
   );
-
-  const handleSelectWallet = (walletName: string) => {
-    try {
-      select(walletName as any);
-      setSelectedWalletName(walletName);
-      setShowWalletMenu(false);
-    } catch (error) {
-      console.error("Wallet selection error:", error);
-    }
-  };
 
   const handleCopyAddress = async () => {
     if (!fullAddress || !navigator.clipboard) return;
@@ -44,33 +32,57 @@ export function ConnectWalletButton({ className }: { className?: string }) {
     }
   };
 
-  // Connect after wallet is selected
-  useEffect(() => {
-    if (selectedWalletName && !connected) {
-      connect().catch((err) => {
+  const handleSelectWallet = async (walletName: string) => {
+    try {
+      setConnecting(true);
+      select(walletName as any);
+      setShowWalletMenu(false);
+
+      // Give the wallet adapter time to initialize
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      // Trigger connection
+      await connect().catch((err) => {
         if (!isWalletUserRejection(err)) {
           console.error("Connect error:", err);
         }
+        setConnecting(false);
       });
-      setSelectedWalletName(null);
+    } catch (error) {
+      console.error("Wallet selection error:", error);
+      setConnecting(false);
     }
-  }, [selectedWalletName, connected, connect]);
+  };
+
+  // Get available wallets, filtering by name to avoid duplicates
+  const availableWallets = useMemo(() => {
+    const seen = new Set<string>();
+    return wallets.filter((w) => {
+      const name = w.adapter.name.toLowerCase();
+      if (seen.has(name)) return false;
+      // Only show Phantom and Solflare
+      if (!name.includes("phantom") && !name.includes("solflare")) return false;
+      seen.add(name);
+      return true;
+    });
+  }, [wallets]);
 
   return (
     <div className={className}>
       {connected ? (
-        <div className="flex items-center gap-2 rounded-full border border-border-color bg-surface/90 px-2 py-1 shadow-sm backdrop-blur-sm">
+        <div className="flex items-center gap-0 rounded-full bg-primary px-4 py-2">
           <button
             onClick={handleCopyAddress}
-            className="rounded-full bg-background/40 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-background/60"
+            className="text-sm font-semibold text-white transition-colors hover:text-white/80"
             title={fullAddress}
             type="button"
           >
             {copied ? "Copied" : shortKey}
           </button>
+          <div className="mx-2 h-4 w-px bg-white/20" />
           <button
             onClick={() => disconnect()}
-            className="rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold text-background transition-colors hover:bg-secondary/90"
+            className="text-sm font-semibold text-amber-400 transition-colors hover:text-amber-300"
             type="button"
           >
             Disconnect
@@ -80,21 +92,39 @@ export function ConnectWalletButton({ className }: { className?: string }) {
         <div className="relative">
           <button
             onClick={() => setShowWalletMenu(!showWalletMenu)}
-            className="rounded-full border border-secondary/40 bg-secondary px-4 py-2 text-sm font-semibold text-background shadow-sm transition-all hover:-translate-y-0.5 hover:bg-secondary/90"
+            disabled={connecting}
+            className="rounded-full bg-amber-400 px-5 py-2 text-sm font-semibold text-gray-900 transition-colors hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed"
             type="button"
           >
-            Connect Wallet
+            {connecting ? "Connecting..." : "Connect Wallet"}
           </button>
-          {showWalletMenu && wallets.length > 0 && (
-            <div className="absolute right-0 mt-2 w-52 overflow-hidden rounded-2xl border border-border-color bg-surface shadow-xl">
-              {wallets.map((w) => (
+          {showWalletMenu && availableWallets.length > 0 && (
+            <div
+              className="absolute right-0 mt-2 w-56 overflow-hidden rounded-2xl border border-purple-900 shadow-xl z-50"
+              style={{ backgroundColor: "#1A1030" }}
+            >
+              {availableWallets.map((w) => (
                 <button
                   key={w.adapter.name}
                   onClick={() => handleSelectWallet(w.adapter.name)}
-                  className="block w-full px-4 py-3 text-left text-sm text-white transition-colors hover:bg-background/50"
+                  disabled={connecting}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-purple-900/10 disabled:opacity-50 disabled:cursor-not-allowed"
                   type="button"
                 >
-                  {w.adapter.name}
+                  {w.adapter.icon && typeof w.adapter.icon === "string" ? (
+                    <img
+                      src={w.adapter.icon}
+                      alt={w.adapter.name}
+                      className="h-8 w-8 rounded-md flex-shrink-0"
+                      onError={(e) => {
+                        // Hide broken images
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  ) : null}
+                  <span className="text-sm font-medium text-white">
+                    {w.adapter.name}
+                  </span>
                 </button>
               ))}
             </div>

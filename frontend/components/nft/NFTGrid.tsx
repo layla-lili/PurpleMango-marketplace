@@ -273,8 +273,14 @@ export function NFTGrid() {
       ) : error ? (
         <div className="text-center py-12 text-muted">Failed to load NFTs.</div>
       ) : listings.length === 0 ? (
-        <div className="text-center py-12 text-muted">
-          No NFTs found matching your filters.
+        <div className="text-center py-12">
+          <div className="text-muted mb-4">No listings found.</div>
+          <a
+            href="/mint"
+            className="inline-block rounded-full bg-primary px-6 py-3 text-white font-medium"
+          >
+            Mint your first NFT
+          </a>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">

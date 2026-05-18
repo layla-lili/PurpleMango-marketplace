@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { formatSol, truncateAddress } from "@/lib/utils";
 import { UtilityBadge } from "@/components/nft/UtilityBadge";
 import NFTDetailLoading from "./loading";
-import { Listing, NFT } from "@/types";
+import { Listing, NFT, Sale } from "@/types";
 import { BuyModal } from "@/components/market/BuyModal";
 import { ListModal } from "@/components/market/ListModal";
 import { CancelModal } from "@/components/market/CancelModal";
@@ -108,6 +108,7 @@ export default function NFTDetailPage({ params }: PageProps) {
   const [backendNft, setBackendNft] = useState<NFT | null>(null);
   const [chainNft, setChainNft] = useState<NFT | null>(null);
   const [listingData, setListingData] = useState<Listing | null>(null);
+  const [salesData, setSalesData] = useState<Sale[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [showBuyModal, setShowBuyModal] = useState(false);
@@ -164,6 +165,7 @@ export default function NFTDetailPage({ params }: PageProps) {
 
         if (nftResponse.status === "fulfilled" && nftResponse.value) {
           const nftPayload = nftResponse.value;
+          setSalesData(Array.isArray(nftPayload.sales) ? nftPayload.sales : []);
           const fallbackListing =
             listingResponse.status === "fulfilled" && listingResponse.value
               ? listingResponse.value
@@ -331,6 +333,20 @@ export default function NFTDetailPage({ params }: PageProps) {
     ? new Date(nftData.createdAt).toLocaleDateString()
     : "Unknown";
 
+  const rawSource =
+    (nftData as any)?.source ||
+    (nftData.attributes || {}).source ||
+    (listingData as any)?.provider ||
+    "";
+  const sourceLabel =
+    rawSource === "fallback"
+      ? "AI Generated"
+      : rawSource === "image-service"
+        ? "Pollinations AI"
+        : rawSource === "huggingface"
+          ? "Hugging Face FLUX"
+          : rawSource || "Unknown";
+
   return (
     <div className="container mx-auto px-4 py-12">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 max-w-6xl mx-auto">
@@ -366,7 +382,7 @@ export default function NFTDetailPage({ params }: PageProps) {
             {nftData.description || "No description provided for this item."}
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-8">
             <div className="bg-surface border border-border-color p-4 rounded-xl flex flex-col">
               <span className="text-xs text-muted uppercase tracking-wider mb-1">
                 Royalty
@@ -390,6 +406,12 @@ export default function NFTDetailPage({ params }: PageProps) {
               <span className="font-mono text-white">
                 {isListed ? "Listed" : "Unlisted"}
               </span>
+            </div>
+            <div className="bg-surface border border-border-color p-4 rounded-xl flex flex-col">
+              <span className="text-xs text-muted uppercase tracking-wider mb-1">
+                Source
+              </span>
+              <span className="font-mono text-white">{sourceLabel}</span>
             </div>
           </div>
 
@@ -448,6 +470,50 @@ export default function NFTDetailPage({ params }: PageProps) {
             ) : (
               <div className="rounded-xl border border-border-color bg-surface p-4 text-sm text-muted">
                 No attributes found in the metadata JSON.
+              </div>
+            )}
+          </div>
+          {/* Transfer History (from backend sales array) */}
+          <div className="mb-8">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-xl font-semibold text-white">
+                Transfer History
+              </h2>
+              <span className="text-xs uppercase tracking-wider text-muted">
+                {salesData.length} transfers
+              </span>
+            </div>
+
+            {salesData.length === 0 ? (
+              <div className="rounded-xl border border-border-color bg-surface p-4 text-sm text-muted">
+                No transfer history available.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {salesData.map((s) => (
+                  <div
+                    key={s.id || s.signature}
+                    className="flex items-center justify-between p-3 rounded-md border border-border-color bg-background/20"
+                  >
+                    <div>
+                      <div className="text-sm text-white font-medium">
+                        {s.nft?.name || s.mint}
+                      </div>
+                      <div className="text-xs text-muted">
+                        {truncateAddress(s.seller)} →{" "}
+                        {truncateAddress(s.buyer || "")}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-mono text-white">
+                        {formatSol(s.price)} SOL
+                      </div>
+                      <div className="text-xs text-muted">
+                        {new Date(s.createdAt).toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
