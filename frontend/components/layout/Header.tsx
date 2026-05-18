@@ -21,6 +21,7 @@ export function Header() {
     { name: "Submit", path: "/submit" },
     { name: "Portfolio", path: "/portfolio" },
     { name: "Activity", path: "/activity" },
+    { name: "FAQ", path: "/faq" },
   ];
 
   return (

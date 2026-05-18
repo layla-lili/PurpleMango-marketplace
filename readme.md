@@ -1,69 +1,138 @@
-## Local Development Notes
+# Purple Mango NFT Marketplace
 
-``` sh
-The local Solana test validator does not persist state between restarts.
-To reset both chain and database together:
+Local-first, full-stack Solana NFT marketplace with on-chain program, event indexer, API, and web UI.
 
-    make reset
+## Table of Contents
 
-This wipes the ledger, resets the DB, redeploys the program,
-and re-seeds three sample NFTs. Chain and database are always in sync.
+- [Purple Mango NFT Marketplace](#purple-mango-nft-marketplace)
+  - [Table of Contents](#table-of-contents)
+  - [Overview](#overview)
+  - [Tech Stack](#tech-stack)
+  - [Repository Structure](#repository-structure)
+  - [Screenshots](#screenshots)
+  - [Prerequisites](#prerequisites)
+  - [Quick Start](#quick-start)
+  - [Environment Variables](#environment-variables)
+  - [Development Commands](#development-commands)
+  - [Architecture](#architecture)
+  - [API and Swagger](#api-and-swagger)
+  - [Frontend Routes](#frontend-routes)
+  - [Troubleshooting](#troubleshooting)
+  - [Roadmap](#roadmap)
+  - [Contributing](#contributing)
 
-To resume without wiping state:
+## Overview
 
-    make resume
+Purple Mango includes:
 
----
+- Solana program (Anchor/Rust) for listing, buying, canceling, and minting flows.
+- Go backend API + indexer for chain event ingestion and query endpoints.
+- Next.js frontend for marketplace UX.
+- Postgres in Docker for local persistence.
 
-# Purple Mango — NFT Marketplace (local dev)
+## Tech Stack
 
-This repository contains a full-stack NFT marketplace built on Solana with:
-- Anchor (Rust) program
-- Indexer & API server (Go + Gin + GORM)
-- Frontend (Next.js + React + Tailwind)
-- Local Postgres database (Docker)
+- Blockchain: Solana local validator + Anchor
+- Program: Rust
+- Backend: Go, Gin, GORM
+- Frontend: Next.js (App Router), React, Tailwind CSS
+- Database: PostgreSQL (Docker Compose)
 
-This README documents how to set up the project locally, the key scripts, the backend/indexer and frontend surface area, and the user journey.
+## Repository Structure
 
-## Quick Prerequisites
+- `backend/` - API server and indexer code.
+- `frontend/` - web app.
+- `solana_nft_marketplace/` - Anchor workspace and deployment scripts.
+- `docker-compose.yml` - local infrastructure.
+- `.local-dev/logs/` - runtime logs for local services.
 
-- Rust + Anchor CLI (for program build & deploy)
+## Screenshots
+
+Add screenshots under `docs/screenshots/` and keep names stable so links remain valid.
+
+- Home: `docs/screenshots/home.png`
+- Explore: `docs/screenshots/explore.png`
+- NFT Detail: `docs/screenshots/nft-detail.png`
+- Portfolio: `docs/screenshots/portfolio.png`
+- FAQ: `docs/screenshots/faq.png`
+
+Example markdown snippet:
+
+```md
+![Home](docs/screenshots/home.png)
+![Explore](docs/screenshots/explore.png)
+![Portfolio](docs/screenshots/portfolio.png)
+```
+
+## Prerequisites
+
+- Rust + Anchor CLI
+- Solana CLI
 - Go 1.22+
-- Node.js (v18+ recommended)
-- Docker & Docker Compose (for Postgres in development)
-- Solana CLI (for local validator)
-- Browser with Phantom or similar wallet extension
+- Node.js 18+
+- Docker + Docker Compose
+- Phantom (or compatible Solana wallet extension)
 
-## Quickstart (local)
+## Quick Start
 
-1. Start the local validator and dev stack (the repository includes `start-local.sh`):
+1. Start full local stack:
 
 ```bash
 ./start-local.sh
 ```
 
-This script ensures the local validator, backend (indexer + API), and frontend are started and logs are available under `.local-dev/logs`.
+2. Open app:
 
-2. Reset the dev environment (wipe chain + DB + reseed sample NFTs):
+```text
+http://localhost:3000
+```
+
+3. Reset chain + DB + sample data (destructive):
 
 ```bash
 make reset
 ```
 
-3. If you need only to resume services without wipe:
+4. Resume services without wipe:
 
 ```bash
 make resume
 ```
 
-4. Manual start commands (if you prefer):
+## Environment Variables
 
-Backend / Indexer (two processes):
+Common keys used locally:
+
+```dotenv
+NEXT_PUBLIC_API_URL=http://localhost:8080
+NEXT_PUBLIC_SOLANA_RPC_URL=http://127.0.0.1:8899
+METADATA_STORAGE_PROVIDER=local
+IPFS_API_URL=
+PINATA_JWT=
+IMAGE_GENERATION_URL_TEMPLATE=https://image.pollinations.ai/prompt/{prompt}?width=1024&height=1024&model=flux&nologo=true
+```
+
+Metadata providers:
+
+- `local`: write and serve metadata from backend.
+- `ipfs`: upload via IPFS HTTP API.
+- `pinata`: upload via Pinata using JWT.
+- `auto`: remote provider if configured, otherwise local.
+
+## Development Commands
+
+Backend API:
 
 ```bash
 cd backend
-go run ./cmd/api           # API server (port 8080)
-go run ./cmd/indexer       # Indexer (subscribes to program logs)
+go run ./cmd/api
+```
+
+Backend indexer:
+
+```bash
+cd backend
+go run ./cmd/indexer
 ```
 
 Frontend:
@@ -71,142 +140,86 @@ Frontend:
 ```bash
 cd frontend
 npm install
-npm run dev                # runs on :3000
+npm run dev
 ```
 
-Or build production frontend:
+Frontend production build:
 
 ```bash
+cd frontend
 npm run build
 npm run start
 ```
 
-Database (Docker compose snippet):
+Database only:
 
 ```bash
 docker compose up -d postgres
 ```
 
-Environment variables (example `.env` keys used by local stack):
+## Architecture
 
-```
-NEXT_PUBLIC_API_URL=http://localhost:8080
-NEXT_PUBLIC_SOLANA_RPC_URL=http://127.0.0.1:8899
-METADATA_STORAGE_PROVIDER=local|ipfs|pinata
-IPFS_API_URL=...
-PINATA_JWT=...
-```
+High-level flow:
 
-## What’s included (high-level)
+1. Wallet signs marketplace transactions on Solana.
+2. Program emits events (`NFTListed`, `NFTSold`, `ListingCancelled`, `NFTMinted`).
+3. Indexer consumes events from RPC/WS and writes to Postgres.
+4. API serves normalized and enriched data for frontend routes.
+5. Frontend uses API + wallet connection to render market state and user portfolio.
 
-- `programs/solana_nft_marketplace` — Anchor program (Rust) implementing marketplace instructions and emitting events (NFTListed, NFTSold, ListingCancelled, NFTMinted, ...).
-- `backend/` — Go code: API server + indexer. Two binaries are available (`cmd/api` and `cmd/indexer`). Uses GORM + Postgres.
-- `frontend/` — Next.js app with App Router. Pages/components include Explore, NFT detail, Mint, Submit, Portfolio, Activity, admin/Recovery, and shared UI.
-- `solana_nft_marketplace/` — Anchor project and scripts for deploy/mint samples.
-
-## Backend / Indexer overview
-
-- Indexer: connects to Solana RPC + WS, decodes Anchor events, and persists to Postgres. Handlers write `NFTListed`, `NFTSold`, `ListingCancelled`, `NFTMinted` to DB and also log raw `EventLog` entries.
-- API server: exposes endpoints used by the frontend (Examples below). It enriches listings with NFT metadata and serves aggregated stats.
-
-## API Documentation
-
-The backend now ships with generated Swagger/OpenAPI docs via `swaggo/swag`.
+## API and Swagger
 
 - Swagger UI: `http://localhost:8080/swagger/index.html`
-- Raw spec: `http://localhost:8080/swagger/doc.json`
-- Generated docs live in `backend/docs/` and are kept in sync from handler annotations in the Go API.
+- OpenAPI JSON: `http://localhost:8080/swagger/doc.json`
 
-The docs include the main marketplace routes, AI mint helpers, and admin recovery/reconciliation endpoints.
+Example endpoints:
 
-Key endpoints (examples):
+- `GET /listings`
+- `GET /listings/:mint`
+- `GET /nfts/:mint`
+- `GET /sales`
+- `GET /events`
+- `GET /portfolio/:wallet`
+- `GET /stats`
 
-- `GET /listings` — active listings (supports `limit`, `offset`, `type`, `sort`)
-- `GET /listings/:mint` — single listing
-- `GET /nfts/:mint` — NFT detail (includes `nft.metadata`, `listing`, `sales`)
-- `GET /sales` — recent sales history
-- `GET /events` — raw event logs (useful for cancelled events)
-- `GET /portfolio/:wallet` — user portfolio
-- `GET /stats` — platform stats (`active_listings`, `total_sales`, `total_volume`)
+Admin/local recovery endpoints:
 
-Admin endpoints (local only):
+- `POST /admin/scan-recovery`
+- `POST /admin/sync`
 
-- `POST /admin/scan-recovery` — find potential recoveries
-- `POST /admin/sync` — manual reconciliation
+## Frontend Routes
 
-## Solana program notes
+- `/` - homepage
+- `/explore` - listing browser
+- `/nft/[mint]` - NFT detail
+- `/mint` - mint hub
+- `/submit` - register and list existing mint
+- `/portfolio` - holdings, listings, purchases, sales
+- `/activity` - timeline of market events
+- `/faq` - user help and support content
 
-- Program ID used in local dev: Dn1rNLeSKJqJba5rqRmDKhpJLFt3NUuk3ZCx3FYnTWRS
-- Events emitted: `NFTListed`, `NFTSold`, `ListingCancelled`, `NFTMinted`, plus auction events if enabled.
-- Royalties: royalty bps are read from Metaplex metadata (seller_fee_basis_points) at sale time. The Anchor program currently sets a default royalty in the mint flow (configured in program), which shows as `5%` in the UI for sample mints.
+## Troubleshooting
 
-## Frontend pages & features
+- Slow first page load in dev:
+    - First route compile can take several seconds with webpack.
+    - Subsequent loads should be faster.
+- Frontend seems stuck on portfolio interactions:
+    - Restart frontend and ensure only one Next dev process is running.
+- Stale portfolio/activity data:
+    - Wait a few seconds for indexer ingestion and refresh.
+- Local validator reset behavior:
+    - Local chain state is ephemeral between resets. Use `make resume` to keep current state and `make reset` when you intentionally want a clean slate.
 
-- `/explore` — Browse and filter listings (filters: `collectible`, `membership`, `license` — backend supports `type` filter; ensure `utilityType` is set during mint to appear in filters). Sorting: `recent`, `price_asc`, `price_desc`.
-- `/nft/[mint]` — NFT detail page (shows image, prompt, source, royalty, utility, attributes, list/buy/cancel actions).
-- `/mint` — Mint flow (AI-assisted and manual paths).
-- `/submit` — Register an existing on-chain mint to the marketplace registry and optionally list it.
-- `/portfolio` — Wallet-owned NFTs, active listings, and purchase history.
-- `/activity` — Timeline of events (listings, sales, cancellations). Uses `/events` for cancellations.
-- `/admin/recovery` — Admin tools for local recovery and reconciliation (optional to remove if you prefer resets only).
+## Roadmap
 
-## Image Generation
-
-The backend generates images via a tiered fallback system:
-
-1. **Pollinations API** (primary): Uses `https://image.pollinations.ai` with `model=flux` for high-quality Flux images. Prompt is enhanced with styling guidance ("vibrant high-quality digital art illustration of {prompt}, featuring neon purple and bright orange accents, ..."). Each request includes a random seed to encourage variation on regeneration.
-
-2. **SVG Fallback** (when Pollinations unavailable or rate-limited): Returns a professional gradient SVG with the prompt text overlaid. The SVG features Purple Mango branding and is perfect for local development and demos.
-
-**Configuration:**
-- Set `IMAGE_GENERATION_URL_TEMPLATE` to override the default Pollinations endpoint (e.g., for a self-hosted Flux/ComfyUI instance).
-- If not set, defaults to: `https://image.pollinations.ai/prompt/{prompt}?width=1024&height=1024&model=flux&nologo=true`
-
-**Rate limits:** Pollinations enforces per-IP rate limits on the free tier. If you hit limits locally (HTTP 402), deploy to a cloud server with a different IP, or set up a self-hosted Flux/ComfyUI endpoint.
-
-## User journey (quick)
-
-1. Create a wallet (Phantom) and fund it with test SOL:
-
-```bash
-solana airdrop 2 <WALLET_PUBKEY> --url http://127.0.0.1:8899
-```
-
-2. Open the frontend (`http://localhost:3000`) and `Connect Wallet`.
-3. Explore listings on `/explore`, use the filters and sorting to find NFTs.
-4. View an NFT detail (`/nft/:mint`) — see royalty, utility, attributes. Click `List for Sale` or `Buy` and follow the wallet prompts.
-5. To mint via AI: go to `/mint/ai`, enter prompt, generate image/metadata, then mint. During mint choose `utilityType` (collectible/membership/license) and `supply` (1 or editions) as desired.
-6. After listing or buying, portfolio and activity will update; some flows use SWR `mutate()` to refresh caches automatically.
-
-## Data model notes
-
-- NFTs are stored in a `MintRegistry` table with fields: `MintAddress`, `OwnerWallet`, `UtilityType`, `MetadataURI`, `ImageURI`, `Status`.
-- Listings are stored in `nft_listings` (active/inactive), sales in `nft_sales`, and event logs in `event_logs`.
-
-## Development tips & debugging
-
-- Logs: local logs are under `.local-dev/logs/backend.log` for backend/indexer events.
-- If Activity doesn't show a cancelled event, query `/events?event_name=ListingCancelled` — the indexer writes those raw events and the API surfaces them.
-- If frontend shows stale data, trigger SWR revalidation or check that the `mutate()` key matches the cache key (e.g., `['/portfolio', wallet]`).
-
-## Future features (roadmap)
-
-- Auctions (on-chain auctions with auto-settle)
-- Collections UI + Floor tracking
-- Compressed NFTs (cNFT) support for bulk drops
-- Improved license enforcement + on-platform license contracts
-- Off-chain access control for `membership` NFTs
-- Swap/offer marketplace features
-- Add an FAQ modal on the NFT detail page that explains `royalty`, `utilityType`, and `attributes` to end users.
-- Make the `/admin/recovery` link optional behind a dev flag or remove it from the header.
+- Auction support
+- Collection analytics and floor tracking
+- cNFT support
+- Offer/swap flows
+- Expanded licensing and membership utility features
 
 ## Contributing
 
-- Follow the code style in existing files. Keep changes minimal and focused.
-- Run `make reset` only when you intend to wipe local data.
-
----
-
-On devnet/mainnet this is not an issue — the chain never resets
-and the indexer maintains sync automatically.
-```
+- Keep changes focused and scoped.
+- Prefer minimal diffs and preserve existing style.
+- For local state-sensitive changes, document reset/resume expectations.
