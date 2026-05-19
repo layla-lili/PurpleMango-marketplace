@@ -59,9 +59,18 @@ Add screenshots under `docs/screenshots/` and keep names stable so links remain 
 Example markdown snippet:
 
 ```md
-![Home](docs/screenshots/home.png)
-![Explore](docs/screenshots/explore.png)
-![Portfolio](docs/screenshots/portfolio.png)
+![Home](docs/screenshots/HomePage.png)
+![Explore](docs/screenshots/ExplorePage.png)
+![Portfolio](docs/screenshots/PortfolioBuyer.png)
+![Portfolio](docs/screenshots/PortfolioSeller.png)
+![NFT Detail](docs/screenshots/NFTDetailPage.png)
+![FAQ](docs/screenshots/FAQ.png)
+![Mint](docs/screenshots/Mint.png)
+![SubmitNFT](docs/screenshots/SubmitNFT.png)
+![Activity](docs/screenshots/Activity.png)
+![AI Mint](docs/screenshots/AIMint.png)
+![AI Mint Detail](docs/screenshots/AIMintDetail.png)
+![Wallet](docs/screenshots/Wallet.png)
 ```
 
 ## Prerequisites
