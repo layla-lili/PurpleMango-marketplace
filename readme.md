@@ -48,30 +48,23 @@ Purple Mango includes:
 
 ## Screenshots
 
-Add screenshots under `docs/screenshots/` and keep names stable so links remain valid.
 
-- Home: `docs/screenshots/home.png`
-- Explore: `docs/screenshots/explore.png`
-- NFT Detail: `docs/screenshots/nft-detail.png`
-- Portfolio: `docs/screenshots/portfolio.png`
-- FAQ: `docs/screenshots/faq.png`
-
-Example markdown snippet:
-
-```md
 ![Home](docs/screenshots/HomePage.png)
-![Explore](docs/screenshots/ExplorePage.png)
+![Explore](docs/screenshots/Explore.png)
+![buy](docs/screenshots/Buy.png)
 ![Portfolio](docs/screenshots/PortfolioBuyer.png)
 ![Portfolio](docs/screenshots/PortfolioSeller.png)
-![NFT Detail](docs/screenshots/NFTDetailPage.png)
-![FAQ](docs/screenshots/FAQ.png)
+![NFT Detail](docs/screenshots/AINFTDetails.png)
 ![Mint](docs/screenshots/Mint.png)
 ![SubmitNFT](docs/screenshots/SubmitNFT.png)
-![Activity](docs/screenshots/Activity.png)
 ![AI Mint](docs/screenshots/AIMint.png)
-![AI Mint Detail](docs/screenshots/AIMintDetail.png)
+![wallet lucky](docs/screenshots/Walletluck.png)
 ![Wallet](docs/screenshots/Wallet.png)
-```
+![AI Mint Detail](docs/screenshots/AIMint.png)
+![Activity](docs/screenshots/Activity.png)
+![FAQ](docs/screenshots/FAQ.png)
+
+
 
 ## Prerequisites
 
