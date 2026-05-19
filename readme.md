@@ -13,6 +13,10 @@ Local-first, full-stack Solana NFT marketplace with on-chain program, event inde
   - [Prerequisites](#prerequisites)
   - [Quick Start](#quick-start)
   - [Environment Variables](#environment-variables)
+  - [Indexer](#indexer)
+    - [What it does](#what-it-does)
+    - [How to run it](#how-to-run-it)
+    - [Usage notes](#usage-notes)
   - [Development Commands](#development-commands)
   - [Architecture](#architecture)
   - [API and Swagger](#api-and-swagger)
@@ -106,12 +110,22 @@ make resume
 Common keys used locally:
 
 ```dotenv
+SOLANA_RPC_URL=http://127.0.0.1:8899
+SOLANA_WS_URL=ws://127.0.0.1:8900
+SOLANA_PROGRAM_ID=Dn1rNLeSKJqJba5rqRmDKhpJLFt3NUuk3ZCx3FYnTWRS
+DATABASE_URL=postgres://tea_user:tea_password@localhost:5432/nft_marketplace?sslmode=disable
 NEXT_PUBLIC_API_URL=http://localhost:8080
 NEXT_PUBLIC_SOLANA_RPC_URL=http://127.0.0.1:8899
 METADATA_STORAGE_PROVIDER=local
+IPFS_GATEWAY_BASE_URL=https://ipfs.io/ipfs
 IPFS_API_URL=
 PINATA_JWT=
+PINATA_API_URL=https://api.pinata.cloud/pinning/pinFileToIPFS
 IMAGE_GENERATION_URL_TEMPLATE=https://image.pollinations.ai/prompt/{prompt}?width=1024&height=1024&model=flux&nologo=true
+IMAGE_GENERATION_SECONDARY_PROVIDER=huggingface
+IMAGE_GENERATION_SECONDARY_URL_TEMPLATE=https://api-inference.huggingface.co/models/stabilityai/stable-diffusion-2-1
+IMAGE_GENERATION_SECONDARY_API_KEY=
+IMAGE_GENERATION_SECONDARY_HF_MODEL=black-forest-labs/FLUX.1-schnell
 ```
 
 Metadata providers:
@@ -120,6 +134,46 @@ Metadata providers:
 - `ipfs`: upload via IPFS HTTP API.
 - `pinata`: upload via Pinata using JWT.
 - `auto`: remote provider if configured, otherwise local.
+
+Image generation providers:
+
+- `IMAGE_GENERATION_URL_TEMPLATE`: primary Pollinations prompt template.
+- `IMAGE_GENERATION_SECONDARY_PROVIDER=template`: use a generic GET fallback URL template.
+- `IMAGE_GENERATION_SECONDARY_PROVIDER=huggingface`: use a Hugging Face model endpoint and optional API key.
+
+## Indexer
+
+The indexer listens to Solana program logs, decodes Anchor events, and writes the resulting listings, sales, cancellations, and checkpoints into Postgres. The API and frontend read from that database, so the indexer is what keeps the marketplace state in sync with the chain.
+
+### What it does
+
+- Subscribes to the Solana program via WebSocket logs.
+- Decodes Anchor events such as `NFTListed`, `NFTSold`, `ListingCancelled`, and `NFTMinted`.
+- Stores normalized rows in the database tables used by the API.
+- Tracks progress with a checkpoint so restarts resume from the last processed slot.
+- Uses a poller as a safety net if WebSocket logs are missed.
+
+### How to run it
+
+```bash
+cd backend
+go run ./cmd/indexer
+```
+
+The indexer expects at least these values to be available in the environment:
+
+```dotenv
+SOLANA_RPC_URL=http://127.0.0.1:8899
+SOLANA_WS_URL=ws://127.0.0.1:8900
+SOLANA_PROGRAM_ID=Dn1rNLeSKJqJba5rqRmDKhpJLFt3NUuk3ZCx3FYnTWRS
+DATABASE_URL=postgres://tea_user:tea_password@localhost:5432/nft_marketplace?sslmode=disable
+```
+
+### Usage notes
+
+- Start the validator, database, and API before relying on the indexer for fresh data.
+- If you reset local chain state, the indexer may need to rescan or reconcile stale records.
+- If activity looks behind, wait a few seconds for the listener and poller to catch up, then refresh the UI.
 
 ## Development Commands
 
